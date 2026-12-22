@@ -1,6 +1,6 @@
 - [x] T1 — Rendre le contrôle qualité vert
 - [x] T2 — Filet de tests : décodage, construction, UTE, découverte
-- [ ] T3 — Rendre SerialCommunicator testable et figer son arrêt
+- [x] T3 — Rendre SerialCommunicator testable et figer son arrêt
 - [ ] T4 — Passer les 3 projets à net10.0 et assainir les paquets
 - [ ] T5 — Monter l'outillage de test (MSTest 4 sous VSTest)
 - [ ] T6 — H1 : rejeter une trame invalide sans bloquer la réception
