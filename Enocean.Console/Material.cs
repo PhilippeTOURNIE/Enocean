@@ -6,12 +6,12 @@ namespace Enocean.Console
 {
     public record Material
     {
-        public string Description;
+        public string Description = string.Empty;
         public RORG Rorg;
         public int RorgFunc;
         public int RorgType;
-        public List<byte> Sender;
-        public Dictionary<string, StateItem> State;
+        public List<byte> Sender = [];
+        public Dictionary<string, StateItem> State = new();
 
         public override string ToString()
         {

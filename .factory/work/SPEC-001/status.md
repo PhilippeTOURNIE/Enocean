@@ -1,4 +1,4 @@
-- [ ] T1 — Rendre le contrôle qualité vert
+- [x] T1 — Rendre le contrôle qualité vert
 - [ ] T2 — Filet de tests : décodage, construction, UTE, découverte
 - [ ] T3 — Rendre SerialCommunicator testable et figer son arrêt
 - [ ] T4 — Passer les 3 projets à net10.0 et assainir les paquets

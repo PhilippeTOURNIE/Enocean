@@ -15,7 +15,7 @@ namespace Enocean.Core.EEps
                          t => t.Func!,
                          t => t.Profile.ToDictionary(
                                profil => profil.Type!,
-                               profil => profil.Description));
+                               profil => profil.Description!));
                 }
             }
 
@@ -31,7 +31,7 @@ namespace Enocean.Core.EEps
                     var funp = telegram.Profiles.FirstOrDefault(p => Utils.FromHexStringToInt(p.Func!) == rorgFunc);
                     if (funp != null)
                     {
-                        return $"{funp.Description}  {funp.Profile.FirstOrDefault(p => Utils.FromHexStringToInt(p.Type) == rorgFype)?.Description}";
+                        return $"{funp.Description}  {funp.Profile.FirstOrDefault(p => Utils.FromHexStringToInt(p.Type!) == rorgFype)?.Description}";
                     }
                 }
             }

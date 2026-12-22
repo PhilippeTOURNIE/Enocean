@@ -24,9 +24,7 @@ Bibliothèque C# pour le protocole radio EnOcean (trames ESP3 sur port série, p
 `fx run test` · `fx run test-one --filter "FullyQualifiedName~Classe"` · `fx run lint` · `fx run format-check` · `fx run build` · `fx gate`
 
 ## Known red
-État au 2026-12-22, avant toute modification (`fx gate` échoue donc) ; build Release et tests (39/39) verts :
-- `format-check` : espaces blancs dans `Enocean.Test` (`PacketTest`, `TeachInTest`, `TemperatureSensorTestcs`, `UtilTest`) et `Enocean.Console/Program.cs`. Corrigeable par `fx run format`.
-- `lint` : 8 avertissements de nullabilité traités en erreurs — `EEP.cs:400`, `EEPDiscover.cs:14,34`, `Material.cs:9,13,14`, `Program.cs:18`, `CommunicatorTest.cs:118`.
+`fx gate` (format-check, lint, tests) est vert. Reste à traiter :
 - Écarts d'architecture : `.factory/arch-check.md`.
 
 ## Compact instructions

@@ -397,7 +397,7 @@ namespace Enocean.Core.EEps
             }
             else
             {
-                var item = target.Item.FirstOrDefault(e => e.Description?.ToLower() == value.ToString().ToLower());
+                var item = target.Item.FirstOrDefault(e => e.Description?.ToLower() == (value.ToString() ?? string.Empty).ToLower());
                 if (item is not null)
                 {
                     rawValue = item.Value;

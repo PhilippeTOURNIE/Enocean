@@ -115,6 +115,7 @@ namespace Enocean.Test
             com.Buffer.AddRange(response_data);
             com.Parse();
             var baseID = new List<byte> { 0xFF, 0x87, 0xCA, 0x00 };
+            Assert.IsNotNull(com.BaseId);
             Assert.IsTrue(com.BaseId.SequenceEqual(baseID));
 
             Assert.IsTrue(com.Receive.Count() == 2);

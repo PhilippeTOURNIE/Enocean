@@ -13,7 +13,7 @@ namespace Enocean.Test
             var e = new EEP();
         }
 
-        [TestMethod,Timeout(100)]
+        [TestMethod, Timeout(100)]
         public void TestTemperatureRangeMin()
         {
             var eep = new EEP();
@@ -28,7 +28,7 @@ namespace Enocean.Test
                 Assert.IsTrue(maximum.ToString() == profile.First()?.Value?.First(x => x.Shortcut! == "TMP").Scale?.Max?.Split('.')[0]);
             }
         }
-        [TestMethod,Timeout(100)]
+        [TestMethod, Timeout(100)]
         public void TestTemperatureRangeMax()
         {
             var eep = new EEP();
@@ -44,7 +44,7 @@ namespace Enocean.Test
             }
         }
 
-        [TestMethod,Timeout(100)]
+        [TestMethod, Timeout(100)]
         public void Testrest()
         {
             var eep = new EEP();
