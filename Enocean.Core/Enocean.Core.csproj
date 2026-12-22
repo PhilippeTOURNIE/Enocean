@@ -12,12 +12,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="Data\EEP.xml">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
-    <None Update="EEP.xml">
-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-    </None>
+    <InternalsVisibleTo Include="Enocean.Test" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="EEP.xml" LogicalName="EEP.xml" />
   </ItemGroup>
 
 </Project>

@@ -7,22 +7,25 @@ namespace Enocean.Core.EEps
 {
     public partial class EEP
     {
-        readonly EepCatalog? catalog;
+        readonly Lazy<EepCatalog> catalog;
         ILogger? logger;
 
-        public bool InitOk => catalog is not null;
-        public EEP(ILogger? logger = null)
+        /// <summary>
+        /// Loads the profile catalogue at once.
+        /// </summary>
+        /// <exception cref="InvalidDataException">EEP.xml cannot be read.</exception>
+        public EEP(ILogger? logger = null) : this(EepCatalog.Default, logger)
         {
-            this.logger = logger;
+            _ = catalog.Value;
+        }
 
-            try
-            {
-                catalog = EepCatalog.Default.Value;
-            }
-            catch (Exception e)
-            {
-                logger?.LogError($"Parsed Epp.xml Error {e.Message}");
-            }
+        /// <summary>
+        /// The catalogue is loaded by the first operation that reads it.
+        /// </summary>
+        internal EEP(Lazy<EepCatalog> catalog, ILogger? logger)
+        {
+            this.catalog = catalog;
+            this.logger = logger;
         }
 
         /// <summary>
@@ -30,7 +33,7 @@ namespace Enocean.Core.EEps
         /// </summary>
         public List<Data>? FindProfil(BitArray bitarray, RORG eep_rorg, int rorg_func, int rorg_type, int? direction = null, int? command = null)
         {
-            var profile = catalog?.Find(eep_rorg, rorg_func, rorg_type);
+            var profile = catalog.Value.Find(eep_rorg, rorg_func, rorg_type);
             if (profile == null)
             {
                 return null;
@@ -62,8 +65,11 @@ namespace Enocean.Core.EEps
 
         public Dictionary<string, StateItem> GetValues(List<Data> profile, BitArray bitarray, BitArray status)
         {
+            // An unreadable catalogue must be reported, even without a selected profile.
+            _ = catalog.Value;
+
             // Get keys and values from bitarray
-            if (catalog is null || profile == null)
+            if (profile == null)
             {
                 return new();
             }
@@ -244,9 +250,10 @@ namespace Enocean.Core.EEps
         /// <param name=""></param>
         public (BitArray, BitArray) SetValues(List<Data> profile, BitArray data, BitArray status, Dictionary<string, object>? properties)
         {
+            _ = catalog.Value;
             status.Reverse();
             // Update data based on data contained in properties
-            if (catalog is not null && profile is not null && properties is not null)
+            if (profile is not null && properties is not null)
             {
                 // Update data based on data contained in properties
                 foreach (var item in properties)

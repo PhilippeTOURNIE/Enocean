@@ -1,4 +1,6 @@
-﻿using System.Reflection;
+﻿using System.Collections;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 
 namespace Enocean.Test
@@ -40,6 +42,22 @@ namespace Enocean.Test
         public string? Discover(object packet, int rorg, int func, int type)
         {
             return (string?)InvokeDiscover(packet, Rorg(rorg), func, type);
+        }
+
+        /// <summary>
+        /// Parses the frame, decodes it with the profile and returns the raw value of each shortcut.
+        /// </summary>
+        public Dictionary<string, string?> Decode(byte[] frame, int func, int type)
+        {
+            var parseMsg = CoreType("Enocean.Core.Packets.Packet").GetMethod("ParseMsg")!;
+            var parsed = (ITuple)parseMsg.Invoke(null, new object[] { frame.ToList() })!;
+            var packet = parsed[2]!;
+            var parseEep = packet.GetType().GetMethod("ParseEEP")!;
+            var values = (IDictionary)parseEep.Invoke(packet, new object?[] { func, type, null, null })!;
+
+            return values.Keys.Cast<string>().ToDictionary(
+                key => key,
+                key => (string?)values[key]!.GetType().GetProperty("raw_value")!.GetValue(values[key]));
         }
 
         private Type CoreType(string fullName) => _core.GetType(fullName, throwOnError: true)!;

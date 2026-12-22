@@ -28,7 +28,7 @@ namespace Enocean.Core.Packets
         protected Dictionary<string, StateItem> m_parsed = new Dictionary<string, StateItem>();
         protected int m_repeater_count = 0;
         protected List<Data> m_profile;
-        protected EEP m_EEP = new EEP(logger);
+        protected EEP m_EEP = new EEP(EepCatalog.Default, logger);
 
         public EEP EEPObject => m_EEP;
         public RORG Rorg { get => m_rorg; set => m_rorg = value; }

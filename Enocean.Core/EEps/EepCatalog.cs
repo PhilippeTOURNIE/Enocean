@@ -1,16 +1,17 @@
 ﻿using Enocean.Core.Constants;
+using System.Xml;
 using System.Xml.Serialization;
 
 namespace Enocean.Core.EEps
 {
     /// <summary>
-    /// Read-only content of EEP.xml, shared by decoding and discovery.
+    /// Read-only content of EEP.xml, embedded in the library, shared by decoding and discovery.
     /// </summary>
     internal sealed class EepCatalog
     {
         public static readonly Lazy<EepCatalog> Default = new(() =>
         {
-            using var stream = new FileStream("EEP.xml", FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var stream = typeof(EepCatalog).Assembly.GetManifestResourceStream("EEP.xml");
             return Load(stream);
         });
 
@@ -31,10 +32,28 @@ namespace Enocean.Core.EEps
 
         public IReadOnlyList<Telegram> Telegrams { get; }
 
-        public static EepCatalog Load(Stream stream)
+        /// <exception cref="InvalidDataException">The content is absent, truncated or holds no telegram.</exception>
+        public static EepCatalog Load(Stream? stream)
         {
-            var document = new XmlSerializer(typeof(Telegrams)).Deserialize(stream) as Telegrams
-                ?? throw new InvalidDataException("EEP.xml holds no telegrams.");
+            if (stream is null)
+            {
+                throw new InvalidDataException("EEP.xml is missing from the library.");
+            }
+
+            Telegrams? document;
+            try
+            {
+                document = new XmlSerializer(typeof(Telegrams)).Deserialize(stream) as Telegrams;
+            }
+            catch (Exception e) when (e is InvalidOperationException or XmlException)
+            {
+                throw new InvalidDataException("EEP.xml cannot be read.", e);
+            }
+
+            if (document is null || document.Telegram.Count == 0)
+            {
+                throw new InvalidDataException("EEP.xml holds no telegrams.");
+            }
 
             return new EepCatalog(document.Telegram);
         }

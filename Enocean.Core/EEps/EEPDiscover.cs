@@ -6,33 +6,27 @@ namespace Enocean.Core.EEps
     {
         public Dictionary<string, Dictionary<string, string>>? DiscoverFromRorg(RORG rorg)
         {
-            if (catalog != null)
+            var telegram = catalog.Value.Telegrams.FirstOrDefault(t => (RORG)Utils.FromHexStringToInt(t.Rorg!) == rorg);
+            if (telegram != null)
             {
-                var telegram = catalog.Telegrams.FirstOrDefault(t => (RORG)Utils.FromHexStringToInt(t.Rorg!) == rorg);
-                if (telegram != null)
-                {
-                    return telegram.Profiles.ToDictionary(
-                         t => t.Func!,
-                         t => t.Profile.ToDictionary(
-                               profil => profil.Type!,
-                               profil => profil.Description!));
-                }
+                return telegram.Profiles.ToDictionary(
+                     t => t.Func!,
+                     t => t.Profile.ToDictionary(
+                           profil => profil.Type!,
+                           profil => profil.Description!));
             }
 
             return null;
         }
         public string? DiscoverFromRorg(RORG rorg, int rorgFunc, int rorgFype)
         {
-            if (catalog != null)
+            var telegram = catalog.Value.Telegrams.FirstOrDefault(t => (RORG)Utils.FromHexStringToInt(t.Rorg!) == rorg);
+            if (telegram != null)
             {
-                var telegram = catalog.Telegrams.FirstOrDefault(t => (RORG)Utils.FromHexStringToInt(t.Rorg!) == rorg);
-                if (telegram != null)
+                var funp = telegram.Profiles.FirstOrDefault(p => Utils.FromHexStringToInt(p.Func!) == rorgFunc);
+                if (funp != null)
                 {
-                    var funp = telegram.Profiles.FirstOrDefault(p => Utils.FromHexStringToInt(p.Func!) == rorgFunc);
-                    if (funp != null)
-                    {
-                        return $"{funp.Description}  {funp.Profile.FirstOrDefault(p => Utils.FromHexStringToInt(p.Type!) == rorgFype)?.Description}";
-                    }
+                    return $"{funp.Description}  {funp.Profile.FirstOrDefault(p => Utils.FromHexStringToInt(p.Type!) == rorgFype)?.Description}";
                 }
             }
 
