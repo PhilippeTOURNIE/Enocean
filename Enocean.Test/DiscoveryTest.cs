@@ -1,7 +1,7 @@
 ﻿namespace Enocean.Test
 {
     /// <summary>
-    /// Current discovery results, always asked to the first packet of an isolated context.
+    /// Discovery results, asked to the packets of an isolated context.
     /// </summary>
     [TestClass]
     public class DiscoveryTest
@@ -21,10 +21,7 @@
 
             // Assert
             Assert.IsNotNull(result);
-            var actual = result
-                .SelectMany(func => func.Value.Select(type => $"{func.Key}/{type.Key}={type.Value}"))
-                .OrderBy(line => line, StringComparer.Ordinal)
-                .ToList();
+            var actual = Flatten(result);
             CollectionAssert.AreEqual(
                 new List<string>
                 {
@@ -36,6 +33,14 @@
                     "0x10/0x00=Window Handle",
                 },
                 actual);
+        }
+
+        private static List<string> Flatten(Dictionary<string, Dictionary<string, string>> result)
+        {
+            return result
+                .SelectMany(func => func.Value.Select(type => $"{func.Key}/{type.Key}={type.Value}"))
+                .OrderBy(line => line, StringComparer.Ordinal)
+                .ToList();
         }
 
         [TestMethod]
@@ -64,6 +69,39 @@
 
             // Assert
             Assert.AreEqual("Switch Buttons  ", result);
+        }
+
+        [TestMethod, TestCategory("AC4")]
+        public void AC4_UC3_DiscoverFromRorg_SecondPacketKnownProfile_ReturnsFuncAndTypeDescriptions()
+        {
+            // Arrange
+            var core = new IsolatedCore();
+            core.NewPacket();
+            var second = core.NewPacket();
+
+            // Act
+            var result = core.Discover(second, Rps, 0x01, 0x01);
+
+            // Assert
+            Assert.AreEqual("Switch Buttons  Push Button", result);
+        }
+
+        [TestMethod, TestCategory("AC4")]
+        public void AC4_UC3_DiscoverFromRorg_SecondPacketKnownRorg_ReturnsSameResultAsFirstPacket()
+        {
+            // Arrange
+            var core = new IsolatedCore();
+            var first = core.NewPacket();
+            var second = core.NewPacket();
+
+            // Act
+            var expected = core.Discover(first, Rps);
+            var actual = core.Discover(second, Rps);
+
+            // Assert
+            Assert.IsNotNull(expected);
+            Assert.IsNotNull(actual);
+            CollectionAssert.AreEqual(Flatten(expected), Flatten(actual));
         }
 
         [TestMethod, TestCategory("UC3-E1")]

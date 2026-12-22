@@ -305,8 +305,8 @@ namespace Enocean.Core.Packets
             m_rorg_func = rorg_func;
             m_rorg_type = rorg_type;
             var profile = EEPObject.FindProfil(BitData, m_rorg, rorg_func, rorg_type, direction, command);
-            if (profile != null)
-                m_profile = profile;
+            // An unknown profile must not keep the previous one: nothing to decode.
+            m_profile = profile ?? new List<Data>();
 
             return profile != null;
         }

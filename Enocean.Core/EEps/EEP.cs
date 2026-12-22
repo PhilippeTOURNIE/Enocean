@@ -2,66 +2,26 @@
 using Microsoft.Extensions.Logging;
 using System.Collections;
 using System.Globalization;
-using System.Xml.Serialization;
 
 namespace Enocean.Core.EEps
 {
     public partial class EEP
     {
-        static Dictionary<RORG, Dictionary<int, Dictionary<int, Profile>>> telegrams = new Dictionary<RORG, Dictionary<int, Dictionary<int, Profile>>>();
-
-        bool init_ok = false;
+        readonly EepCatalog? catalog;
         ILogger? logger;
-        Telegrams? xml_telegrams;
 
-        public static Dictionary<RORG, Dictionary<int, Dictionary<int, Profile>>> Telegrams => telegrams;
-        public bool InitOk => init_ok;
+        public bool InitOk => catalog is not null;
         public EEP(ILogger? logger = null)
         {
             this.logger = logger;
 
-            if (telegrams.Any())
-            {
-                init_ok = true;
-                return;
-            }
-
             try
             {
-                // Create an instance of the XmlSerializer.
-                XmlSerializer serializer = new XmlSerializer(typeof(Telegrams));
-
-                // Declare an object variable of the type to be deserialized.
-                using (Stream reader = new FileStream("EEP.xml", FileMode.Open))
-                {
-                    // Call the Deserialize method to restore the object's state.
-                    xml_telegrams = (Telegrams?)serializer.Deserialize(reader);
-                }
-
-                // fill
-                if (xml_telegrams != null)
-                {
-                    telegrams = xml_telegrams.Telegram
-                     .ToDictionary(
-                         telegram => (RORG)Utils.FromHexStringToInt(telegram.Rorg!),
-                         telegram => telegram.Profiles
-                             .ToDictionary(
-                                 function => Utils.FromHexStringToInt(function.Func!),
-                                 function => function.Profile
-                                     .ToDictionary(
-                                         type => Utils.FromHexStringToInt(type.Type!),
-                                         type => type
-                                     )
-                             )
-                     );
-
-                    init_ok = true;
-                }
+                catalog = EepCatalog.Default.Value;
             }
             catch (Exception e)
             {
                 logger?.LogError($"Parsed Epp.xml Error {e.Message}");
-
             }
         }
 
@@ -70,35 +30,11 @@ namespace Enocean.Core.EEps
         /// </summary>
         public List<Data>? FindProfil(BitArray bitarray, RORG eep_rorg, int rorg_func, int rorg_type, int? direction = null, int? command = null)
         {
-            if (!init_ok)
-                //self.logger?.warn('EEP.xml not loaded!')
-                return null;
-
-            if (!init_ok)
+            var profile = catalog?.Find(eep_rorg, rorg_func, rorg_type);
+            if (profile == null)
             {
-                //this.logger?.Warn("EEP.xml not loaded!");
                 return null;
             }
-
-            if (!telegrams.ContainsKey(eep_rorg))
-            {
-                //this.logger?.Warn($"Cannot find rorg {eepRorg:X} in EEP!");
-                return null;
-            }
-
-            if (!telegrams[eep_rorg].ContainsKey(rorg_func))
-            {
-                //this.logger?.Warn($"Cannot find rorg {eep_rorg:X} func {rorg_func:X} in EEP!");
-                return null;
-            }
-
-            if (!telegrams[eep_rorg][rorg_func].ContainsKey(rorg_type))
-            {
-                //this.logger?.Warn($"Cannot find rorg {eepRorg:X} func {rorgFunc:X} type {rorgType:X} in EEP!");
-                return null;
-            }
-
-            var profile = telegrams[eep_rorg][rorg_func][rorg_type];
 
             //  multiple commands can be defined, with the command id always in same location (per RORG-FUNC-TYPE).
             //  If commands are not set in EEP, or command is None,
@@ -127,7 +63,7 @@ namespace Enocean.Core.EEps
         public Dictionary<string, StateItem> GetValues(List<Data> profile, BitArray bitarray, BitArray status)
         {
             // Get keys and values from bitarray
-            if (!init_ok || profile == null)
+            if (catalog is null || profile == null)
             {
                 return new();
             }
@@ -310,7 +246,7 @@ namespace Enocean.Core.EEps
         {
             status.Reverse();
             // Update data based on data contained in properties
-            if (init_ok && profile is not null && properties is not null)
+            if (catalog is not null && profile is not null && properties is not null)
             {
                 // Update data based on data contained in properties
                 foreach (var item in properties)

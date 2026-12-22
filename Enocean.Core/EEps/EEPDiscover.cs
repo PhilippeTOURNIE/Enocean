@@ -6,9 +6,9 @@ namespace Enocean.Core.EEps
     {
         public Dictionary<string, Dictionary<string, string>>? DiscoverFromRorg(RORG rorg)
         {
-            if (xml_telegrams != null)
+            if (catalog != null)
             {
-                var telegram = xml_telegrams.Telegram.FirstOrDefault(t => (RORG)Utils.FromHexStringToInt(t.Rorg!) == rorg);
+                var telegram = catalog.Telegrams.FirstOrDefault(t => (RORG)Utils.FromHexStringToInt(t.Rorg!) == rorg);
                 if (telegram != null)
                 {
                     return telegram.Profiles.ToDictionary(
@@ -23,9 +23,9 @@ namespace Enocean.Core.EEps
         }
         public string? DiscoverFromRorg(RORG rorg, int rorgFunc, int rorgFype)
         {
-            if (xml_telegrams != null)
+            if (catalog != null)
             {
-                var telegram = xml_telegrams.Telegram.FirstOrDefault(t => (RORG)Utils.FromHexStringToInt(t.Rorg!) == rorg);
+                var telegram = catalog.Telegrams.FirstOrDefault(t => (RORG)Utils.FromHexStringToInt(t.Rorg!) == rorg);
                 if (telegram != null)
                 {
                     var funp = telegram.Profiles.FirstOrDefault(p => Utils.FromHexStringToInt(p.Func!) == rorgFunc);

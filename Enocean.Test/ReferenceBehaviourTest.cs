@@ -124,7 +124,6 @@ namespace Enocean.Test
             Assert.IsTrue(packet.SelectEEP(0x02, 0x05));
         }
 
-        [Ignore("BUG: SelectEEP keeps the previous profile when the requested one is unknown, so ParseEEP returns the former values (UC2-E2, R6)")]
         [TestMethod, TestCategory("UC2-E2")]
         public void UC2_E2_ParseEep_UnknownProfileAfterKnownOne_ReturnsNoValue()
         {
