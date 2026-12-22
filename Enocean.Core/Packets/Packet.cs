@@ -300,6 +300,11 @@ namespace Enocean.Core.Packets
             return m_parsed;
         }
 
+        /// <summary>
+        /// Selects the profile used to decode and write. An unknown profile clears the previous selection.
+        /// </summary>
+        /// <returns>False for an unknown profile.</returns>
+        /// <exception cref="InvalidDataException">EEP.xml cannot be read.</exception>
         public bool SelectEEP(int rorg_func, int rorg_type, int? direction = null, int? command = null)
         {
             m_rorg_func = rorg_func;
@@ -311,6 +316,10 @@ namespace Enocean.Core.Packets
             return profile != null;
         }
 
+        /// <summary>
+        /// Decodes the packet with the given or previously selected profile; empty for an unknown profile.
+        /// </summary>
+        /// <exception cref="InvalidDataException">EEP.xml cannot be read.</exception>
         public Dictionary<string, StateItem> ParseEEP(int? rorg_func = null, int? rorg_type = null, int? direction = null, int? command = null)
         {
             if (rorg_func.HasValue && rorg_type.HasValue)
@@ -322,6 +331,11 @@ namespace Enocean.Core.Packets
             return m_parsed;
         }
 
+        /// <summary>
+        /// Writes values into the packet with the selected profile.
+        /// </summary>
+        /// <exception cref="InvalidDataException">EEP.xml cannot be read.</exception>
+        /// <exception cref="InvalidOperationException">Values are given but no profile is selected.</exception>
         public void SetEEP(Dictionary<string, object>? data)
         {
             (var _bit_data, var _bit_status) = EEPObject.SetValues(m_profile, BitData, BitStatus, data);

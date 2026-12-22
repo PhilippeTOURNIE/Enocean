@@ -4,6 +4,10 @@ namespace Enocean.Core.EEps
 {
     public partial class EEP
     {
+        /// <summary>
+        /// Type descriptions of a RORG, grouped by func. Null for an unknown RORG.
+        /// </summary>
+        /// <exception cref="InvalidDataException">EEP.xml cannot be read.</exception>
         public Dictionary<string, Dictionary<string, string>>? DiscoverFromRorg(RORG rorg)
         {
             var telegram = catalog.Value.Telegrams.FirstOrDefault(t => (RORG)Utils.FromHexStringToInt(t.Rorg!) == rorg);
@@ -18,6 +22,11 @@ namespace Enocean.Core.EEps
 
             return null;
         }
+        /// <summary>
+        /// Func and type descriptions of a profile; the func description alone for an unknown type.
+        /// Null for an unknown RORG or func.
+        /// </summary>
+        /// <exception cref="InvalidDataException">EEP.xml cannot be read.</exception>
         public string? DiscoverFromRorg(RORG rorg, int rorgFunc, int rorgFype)
         {
             var telegram = catalog.Value.Telegrams.FirstOrDefault(t => (RORG)Utils.FromHexStringToInt(t.Rorg!) == rorg);

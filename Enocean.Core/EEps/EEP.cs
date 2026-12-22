@@ -31,6 +31,8 @@ namespace Enocean.Core.EEps
         /// <summary>
         /// Find profile and data description, matching RORG, FUNC and TYPE
         /// </summary>
+        /// <returns>Null for an unknown profile.</returns>
+        /// <exception cref="InvalidDataException">EEP.xml cannot be read.</exception>
         public List<Data>? FindProfil(BitArray bitarray, RORG eep_rorg, int rorg_func, int rorg_type, int? direction = null, int? command = null)
         {
             var profile = catalog.Value.Find(eep_rorg, rorg_func, rorg_type);
@@ -62,6 +64,10 @@ namespace Enocean.Core.EEps
             return profile.Data.Where(e => e.Direction == direction.ToString()).ToList();
         }
 
+        /// <summary>
+        /// Decodes the values described by the profile.
+        /// </summary>
+        /// <exception cref="InvalidDataException">EEP.xml cannot be read.</exception>
         public Dictionary<string, StateItem> GetValues(List<Data> profile, BitArray bitarray, BitArray status)
         {
             // An unreadable catalogue must be reported, even without a selected profile.
@@ -247,6 +253,7 @@ namespace Enocean.Core.EEps
         /// <param name=""></param>
         /// <param name="status"></param>
         /// <param name=""></param>
+        /// <exception cref="InvalidDataException">EEP.xml cannot be read.</exception>
         public (BitArray, BitArray) SetValues(List<Data> profile, BitArray data, BitArray status, Dictionary<string, object>? properties)
         {
             _ = catalog.Value;

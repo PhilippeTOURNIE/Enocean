@@ -26,6 +26,9 @@ namespace Enocean.Core.Communicators
             HandleDataReceived();
         }
 
+        /// <summary>
+        /// Reads the available bytes and parses them. A read error closes the port and stops the communicator.
+        /// </summary>
         protected void HandleDataReceived()
         {
             // Read chars from serial port as hex numbers
@@ -43,6 +46,9 @@ namespace Enocean.Core.Communicators
             Parse();
         }
 
+        /// <summary>
+        /// Reads the bytes available on the link; the serial port unless overridden.
+        /// </summary>
         protected virtual byte[] ReadAvailable()
         {
             byte[] bt = new byte[_serialPort.ReadBufferSize];
@@ -51,6 +57,9 @@ namespace Enocean.Core.Communicators
             return bt[..nbBytes];
         }
 
+        /// <summary>
+        /// Writes a built frame to the link; the serial port unless overridden.
+        /// </summary>
         protected virtual void WriteFrame(byte[] frame)
         {
             _serialPort.Write(frame, 0, frame.Length);

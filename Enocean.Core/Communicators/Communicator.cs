@@ -25,9 +25,18 @@ namespace Enocean.Core.Communicators
         protected List<byte>? _BaseId;
         public bool _TeachIn;
 
+        /// <summary>
+        /// Packets waiting to be sent, safe to fill and empty from several threads.
+        /// </summary>
         public ConcurrentQueue<Packet> Transmit => _Transmit;
+        /// <summary>
+        /// Received packets when no callback is set, safe to consume while frames are parsed.
+        /// </summary>
         public ConcurrentQueue<Packet> Receive => _Receive;
         public List<byte> Buffer { get => _Buffer; set => _Buffer = value; }
+        /// <summary>
+        /// True once a stop has been requested.
+        /// </summary>
         public bool StopFlag => Volatile.Read(ref _stopRequested) != 0;
 
         public bool TeachIn { get => _TeachIn; set => _TeachIn = value; }
@@ -71,6 +80,9 @@ namespace Enocean.Core.Communicators
             _Transmit.Enqueue(packet);
             return true;
         }
+        /// <summary>
+        /// Requests a stop, from any thread. Only the first request raises <see cref="StopFlagEvent"/>.
+        /// </summary>
         public void Stop()
         {
             // Only the first request raises the event, whichever thread makes it.
@@ -80,6 +92,11 @@ namespace Enocean.Core.Communicators
             }
         }
 
+        /// <summary>
+        /// Consumes every complete frame of <see cref="Buffer"/>, rejected ones included, and hands each valid
+        /// packet to the callback or to <see cref="Receive"/>.
+        /// </summary>
+        /// <returns><see cref="PARSE_RESULT.INCOMPLETE"/> once no complete frame remains.</returns>
         public PARSE_RESULT Parse()
         {
             // Parses messages and puts them to receive queue
