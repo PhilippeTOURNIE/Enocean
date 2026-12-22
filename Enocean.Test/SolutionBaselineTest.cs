@@ -57,14 +57,16 @@ namespace Enocean.Test
             };
             // The unreachable source is recognised by its English message.
             startInfo.Environment["DOTNET_CLI_UI_LANGUAGE"] = "en";
+            // Under dotnet test, MSBuild nodes started by this command inherit its output: kept for reuse, they would hold it open.
+            startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
 
             using var process = Process.Start(startInfo)!;
             var output = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(TimeSpan.FromMinutes(2)))
+            if (!Task.WhenAll(process.WaitForExitAsync(), output, error).Wait(TimeSpan.FromMinutes(2)))
             {
                 process.Kill(entireProcessTree: true);
-                Assert.Fail("dotnet " + string.Join(' ', arguments) + " did not end within 2 minutes.");
+                Assert.Fail("dotnet " + string.Join(' ', arguments) + " did not end and close its output within 2 minutes.");
             }
 
             return (process.ExitCode, output.Result, error.Result);
