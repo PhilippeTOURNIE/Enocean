@@ -24,6 +24,10 @@ Sens : `Communicators → Packets → EEps → racine (Constants, Utils, CRC8, S
 **Pièges**
 - `Packet` appelle `Parse()` (virtuel) dans son constructeur : dans une sous-classe, initialiser par initialiseur de propriété, jamais dans le corps du constructeur (il écraserait les valeurs analysées).
 - Écarts high ouverts à cette date, à revérifier dans le code : H1 boucle infinie sur CRC invalide, H2 chargement de `EEP.xml`, H3 `DiscoverFromRorg` null après la première instance, H4 files non synchronisées.
+- Les tests `[Timeout(100)]` comptent sur `new EEP()` dans `ClassInitialize` pour précharger `EEP.xml` : ce constructeur doit rester un chargement immédiat.
+- MSTest 4 ignore sans erreur le texte de `[TestMethod("…")]` : mettre l'ID d'AC dans le nom de la méthode.
+- Livraison en plusieurs PR : `/factory:ship` refuse un `status.md` incomplet ; prévoir les lots et le mode d'ouverture dès le plan (SPEC-001).
+- Une tâche qui laisse la gate rouge bloque `/factory:build` : regrouper les corrections nécessaires à une gate verte.
 
 **Why:** l'usine a besoin d'une référence stable, le dépôt n'en documente aucune.
 **How to apply:** partir de ces règles pour tout plan ; un nouvel hôte (API) est un projet séparé dont le style se décide par ADR, avec H1-H4 comme prérequis. Un ADR accepté prime sur cette note.
