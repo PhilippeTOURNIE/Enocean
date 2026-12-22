@@ -7,3 +7,5 @@ Les termes de chaque domaine sont définis dans `docs/glossary.md`, section du m
 
 | Domaine | Répertoire | Périmètre |
 |---|---|---|
+| communication-radio | `docs/domains/communication-radio/` | Trames radio EnOcean : réception, envoi, arrêt, apprentissage |
+| profils-equipements | `docs/domains/profils-equipements/` | Catalogue des profils EnOcean (EEP) : chargement, recherche, découverte |
