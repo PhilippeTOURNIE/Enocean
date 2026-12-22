@@ -74,7 +74,7 @@ namespace Enocean.Core.Communicators
         public void Run()
         {
             logger?.LogInformation("SerialCommunicator started");
-            while (!_StopFlag)
+            while (!StopFlag)
             {
                 // If there's messages in transmit queue
                 // send them

@@ -49,6 +49,26 @@ namespace Enocean.Test
             Assert.AreEqual(1, com.Transmit.Count);
         }
 
+        [TestMethod, TestCategory("UC6-A2")]
+        public async Task UC6_A2_Stop_Twice_RaisesStopOnceAndSendsNoPendingPacket()
+        {
+            // Arrange
+            var com = new SimulatedSerialCommunicator();
+            var stops = 0;
+            com.StopFlagEvent += (_, _) => Interlocked.Increment(ref stops);
+            com.Send(ReadBaseIdRequest());
+            com.Stop();
+
+            // Act
+            com.Stop();
+            await Start(com).WaitAsync(StopDeadline);
+
+            // Assert
+            Assert.AreEqual(1, stops);
+            Assert.AreEqual(0, com.Written.Count);
+            Assert.AreEqual(1, com.Transmit.Count);
+        }
+
         [TestMethod, TestCategory("UC4-nominal")]
         public async Task UC4_Run_QueuedPacket_WritesBuiltFrame()
         {

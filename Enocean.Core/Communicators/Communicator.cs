@@ -1,6 +1,7 @@
 ﻿using Enocean.Core.Constants;
 using Enocean.Core.Packets;
 using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 
 namespace Enocean.Core.Communicators
 {
@@ -16,18 +17,18 @@ namespace Enocean.Core.Communicators
 
         // Declare the event.
         public event StopFlageEventHandler? StopFlagEvent;
-        protected bool _StopFlag;
+        private int _stopRequested;
         protected List<byte> _Buffer;
-        protected readonly Queue<Packet> _Transmit;
-        protected readonly Queue<Packet> _Receive;
+        protected readonly ConcurrentQueue<Packet> _Transmit;
+        protected readonly ConcurrentQueue<Packet> _Receive;
         protected readonly Action<Packet>? _Callback;
         protected List<byte>? _BaseId;
         public bool _TeachIn;
 
-        public Queue<Packet> Transmit => _Transmit;
-        public Queue<Packet> Receive => _Receive;
+        public ConcurrentQueue<Packet> Transmit => _Transmit;
+        public ConcurrentQueue<Packet> Receive => _Receive;
         public List<byte> Buffer { get => _Buffer; set => _Buffer = value; }
-        public bool StopFlag => _StopFlag;
+        public bool StopFlag => Volatile.Read(ref _stopRequested) != 0;
 
         public bool TeachIn { get => _TeachIn; set => _TeachIn = value; }
 
@@ -36,8 +37,8 @@ namespace Enocean.Core.Communicators
 
             //  Create an event to stop the thread
             _Buffer = new List<byte>();
-            _Transmit = new Queue<Packet>();
-            _Receive = new Queue<Packet>();
+            _Transmit = new ConcurrentQueue<Packet>();
+            _Receive = new ConcurrentQueue<Packet>();
             // Set the callback method
             _Callback = callback;
             // Internal variable for the Base ID of the module.
@@ -50,17 +51,14 @@ namespace Enocean.Core.Communicators
         public Packet? GetFromSendQueue()
         {
             // Get message from send queue, if one exists
-            try
-            {
-                var packet = _Transmit.Dequeue();
-                logger?.LogInformation("Sending packet");
-                logger?.LogDebug(packet.ToString());
-                return packet;
-            }
-            catch
+            if (!_Transmit.TryDequeue(out var packet))
             {
                 return null;
             }
+
+            logger?.LogInformation("Sending packet");
+            logger?.LogDebug(packet.ToString());
+            return packet;
         }
 
         public bool Send(Packet packet)
@@ -75,8 +73,11 @@ namespace Enocean.Core.Communicators
         }
         public void Stop()
         {
-            StopFlagEvent?.Invoke(this, new EventArgs());
-            _StopFlag = true;
+            // Only the first request raises the event, whichever thread makes it.
+            if (Interlocked.Exchange(ref _stopRequested, 1) == 0)
+            {
+                StopFlagEvent?.Invoke(this, new EventArgs());
+            }
         }
 
         public PARSE_RESULT Parse()
@@ -140,26 +141,22 @@ namespace Enocean.Core.Communicators
                 // Unfortunately, all other messages received during this time are ignored.
                 for (int i = 0; i < 10; i++)
                 {
-                    try
-                    {
-                        var packet = _Receive.Dequeue();
-                        // We're only interested in responses to the request in question.
-                        if (packet.PacketType == PACKET.RESPONSE && packet is ResponsePacket && ((ResponsePacket)packet).Response == (int)RETURN_CODE.OK && ((ResponsePacket)packet).ResponseData.Count == 4)
-                        {
-                            // Base ID is set in the response data.
-                            _BaseId = ((ResponsePacket)packet).ResponseData;
-                            // Put packet back to the Queue, so the user can also react to it if required...
-                            _Receive.Enqueue(packet);
-                            break;
-                        }
-                        // Put other packets back to the Queue.
-                        _Receive.Enqueue(packet);
-                    }
-                    catch (InvalidOperationException)
+                    if (!_Receive.TryDequeue(out var packet))
                     {
                         // Queue is empty, continue to the next iteration
                         continue;
                     }
+                    // We're only interested in responses to the request in question.
+                    if (packet.PacketType == PACKET.RESPONSE && packet is ResponsePacket && ((ResponsePacket)packet).Response == (int)RETURN_CODE.OK && ((ResponsePacket)packet).ResponseData.Count == 4)
+                    {
+                        // Base ID is set in the response data.
+                        _BaseId = ((ResponsePacket)packet).ResponseData;
+                        // Put packet back to the Queue, so the user can also react to it if required...
+                        _Receive.Enqueue(packet);
+                        break;
+                    }
+                    // Put other packets back to the Queue.
+                    _Receive.Enqueue(packet);
                     Thread.Sleep(1000); // Simulate timeout
                 }
                 // Return the current Base ID (might be null).
