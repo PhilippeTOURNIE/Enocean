@@ -7,4 +7,4 @@
 - [x] T7 — H3 : un seul catalogue pour le décodage et la découverte
 - [x] T8 — H2 : catalogue embarqué, erreur explicite s'il est illisible
 - [x] T9 — H4 : files sûres entre fils et arrêt idempotent
-- [ ] T10 — Refactoring du code touché par H1 à H4
+- [x] T10 — Refactoring du code touché par H1 à H4

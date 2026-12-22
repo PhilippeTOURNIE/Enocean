@@ -44,7 +44,6 @@ namespace Enocean.Core.EEps
             //  get the first data as a "best guess".
             if (command != null)
             {
-                var eepCommand = profile.Command;
                 if (profile.Command == null)
                 {
                     return profile.Data;
@@ -255,7 +254,6 @@ namespace Enocean.Core.EEps
             // Update data based on data contained in properties
             if (profile is not null && properties is not null)
             {
-                // Update data based on data contained in properties
                 foreach (var item in properties)
                 {
                     // find the given property from EEP
@@ -275,13 +273,9 @@ namespace Enocean.Core.EEps
                         status = SetBoolean(st, item.Value, status);
                     }
                 }
+            }
 
-                return (data, status);
-            }
-            else
-            {
-                return (data, status);
-            }
+            return (data, status);
         }
 
         /// <summary>

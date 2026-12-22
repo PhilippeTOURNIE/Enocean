@@ -63,7 +63,7 @@ namespace Enocean.Core.Communicators
 
         public bool Send(Packet packet)
         {
-            if (packet is not Packet || packet == null)
+            if (packet == null)
             {
                 logger?.LogError("Object to send must be an instance of Packet");
                 return false;
@@ -99,27 +99,32 @@ namespace Enocean.Core.Communicators
                 // If message is OK, add it to receive queue or send to the callback method
                 if (status == PARSE_RESULT.OK && packet != null)
                 {
-                    packet.Received = DateTime.Now;
-
-                    if (packet is UTETeachInPacket && _TeachIn && _BaseId != null)
-                    {
-                        var responsePacket = ((UTETeachInPacket)packet).CreateResponsePacket(_BaseId);
-                        logger?.LogInformation($"Sending response to UTE teach-in. {responsePacket.SenderToHex}");
-                        Send(responsePacket);
-                    }
-
-                    if (_Callback == null)
-                    {
-                        _Receive.Enqueue(packet);
-                    }
-                    else
-                    {
-                        _Callback(packet);
-                    }
-
-                    logger?.LogDebug(packet.ToString());
+                    Deliver(packet);
                 }
             }
+        }
+
+        private void Deliver(Packet packet)
+        {
+            packet.Received = DateTime.Now;
+
+            if (packet is UTETeachInPacket teachInPacket && _TeachIn && _BaseId != null)
+            {
+                var responsePacket = teachInPacket.CreateResponsePacket(_BaseId);
+                logger?.LogInformation($"Sending response to UTE teach-in. {responsePacket.SenderToHex}");
+                Send(responsePacket);
+            }
+
+            if (_Callback == null)
+            {
+                _Receive.Enqueue(packet);
+            }
+            else
+            {
+                _Callback(packet);
+            }
+
+            logger?.LogDebug(packet.ToString());
         }
 
         public List<byte>? BaseId
