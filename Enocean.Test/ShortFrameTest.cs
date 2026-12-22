@@ -76,8 +76,7 @@ namespace Enocean.Test
         [TestMethod, Timeout(5000)]
         public void ParseEep_ShortFrameWithAnyProfileOfItsRorg_DoesNotThrow()
         {
-            // A5-13-01 throws whatever the length: one of its values is written "Shortcut" in EEP.xml.
-            foreach (var (rorg, func, type) in Profiles().Where(p => p != (RORG.BS4, 0x13, 0x01)))
+            foreach (var (rorg, func, type) in Profiles())
             {
                 for (var length = 1; length <= 13; length++)
                 {
@@ -108,6 +107,19 @@ namespace Enocean.Test
 
             // Assert
             Assert.IsEmpty(values);
+        }
+
+        [TestMethod, Timeout(1000)]
+        public void ParseEep_CompleteFrameOfProfileA51301_DecodesTheLatitude()
+        {
+            // Arrange: LAT(MSB) is the first four data bits; 0x08 marks a data telegram.
+            var (_, _, packet) = Packet.ParseMsg(Frame(PACKET.RADIO_ERP1, [0xA5, 0xA0, 0x00, 0x00, 0x08, 0x01, 0x81, 0xB7, 0x44, 0x00], IntactOptional));
+
+            // Act
+            var values = packet!.ParseEEP(0x13, 0x01);
+
+            // Assert
+            Assert.AreEqual("10", values["LAT(MSB)"].raw_value);
         }
 
         private static List<byte> Frame(PACKET type, List<byte> data, List<byte> optional) => new Packet(type, data, optional).Build();
