@@ -43,20 +43,20 @@ En tant que propriétaire du dépôt, je veux une bibliothèque fiabilisée sur 
 ## Vérification par l'agent test
 | # | Critère | Scénario (GWT) | Statut | Preuve / commentaire |
 |---|---|---|---|---|
-| AC1 | Trame corrompue rejetée, réception poursuivie | Given une trame altérée puis la même intacte → Then fin en moins de 1 s, exactement 1 paquet reçu | ⏳ | — |
-| AC2 | Décodage depuis un répertoire vide | Given un lancement sans `EEP.xml` → Then `TMP` a la valeur brute 85 | ⏳ | — |
-| AC3 | Catalogue illisible signalé | Given un catalogue tronqué → Then erreur nommant `EEP.xml`, sans résultat | ⏳ | — |
-| AC4 | Découverte sur un second paquet | Given un premier paquet déjà créé → Then `Switch Buttons  Push Button` | ⏳ | — |
-| AC5 | Envois simultanés sans perte ni doublon | Given 4 fils de 2 500 paquets → Then 10 000 paquets retirés une fois, en ordre | ⏳ | — |
-| AC6 | Réception simultanée sans perte ni doublon | Given 1 000 trames analysées → Then 1 000 paquets lus une fois, sans exception | ⏳ | — |
-| AC7 | Arrêt effectif de la boucle de traitement | Given une boucle en cours → Then fin en moins de 1 s après l'arrêt | ⏳ | — |
-| AC8 | Température décodée inchangée | Given la trame intacte, profil A5-02-05 → Then `TMP` vaut 26,7 °C à 0,05 près | ⏳ | — |
-| AC9 | Trame construite inchangée | Given `TMP` = 26,6667 → Then octets identiques à ceux de l'AC9 | ⏳ | — |
-| AC10 | Réponse d'apprentissage UTE | Given une demande UTE → Then 1 réponse mise en file d'envoi | ⏳ | — |
-| AC11 | Socle .NET 10 pour les 3 projets | Given la solution livrée → Then les 3 projets ciblent `net10.0` | ⏳ | — |
-| AC12 | Aucune dépendance vulnérable | Given la solution restaurée → Then 0 paquet vulnérable listé | ⏳ | — |
+| AC1 | Trame corrompue rejetée, réception poursuivie | Given une trame altérée puis la même intacte → Then fin en moins de 1 s, exactement 1 paquet reçu | ✅ | `Enocean.Test/CommunicatorTest.cs::[AC1] AC1_UC1_A1_Parse_CorruptedThenIntactFrame_DeliversOnlyTheIntactPacket`; `Enocean.Test/CommunicatorTest.cs::[AC1] AC1_U… |
+| AC2 | Décodage depuis un répertoire vide | Given un lancement sans `EEP.xml` → Then `TMP` a la valeur brute 85 | ✅ | `Enocean.Test/EepCatalogTest.cs::[AC2] AC2_UC2_ParseEep_FromEmptyDirectory_ReturnsRawTemperature` |
+| AC3 | Catalogue illisible signalé | Given un catalogue tronqué → Then erreur nommant `EEP.xml`, sans résultat | ✅ | `Enocean.Test/EepCatalogTest.cs::[AC3] UC2_E1_ParseEep_TruncatedCatalogue_ThrowsNamingEepXml` |
+| AC4 | Découverte sur un second paquet | Given un premier paquet déjà créé → Then `Switch Buttons  Push Button` | ✅ | `Enocean.Test/DiscoveryTest.cs::[AC4] AC4_UC3_DiscoverFromRorg_SecondPacketKnownProfile_ReturnsFuncAndTypeDescriptions` |
+| AC5 | Envois simultanés sans perte ni doublon | Given 4 fils de 2 500 paquets → Then 10 000 paquets retirés une fois, en ordre | ✅ | `Enocean.Test/CommunicatorConcurrencyTest.cs::[AC5] AC5_UC4_A1_Send_FromFourThreadsWhileRunning_WritesEachPacketOnceInSenderOrder` |
+| AC6 | Réception simultanée sans perte ni doublon | Given 1 000 trames analysées → Then 1 000 paquets lus une fois, sans exception | ✅ | `Enocean.Test/CommunicatorConcurrencyTest.cs::[AC6] AC6_UC1_A2_Parse_WhileAnotherThreadConsumes_DeliversEachPacketOnce` |
+| AC7 | Arrêt effectif de la boucle de traitement | Given une boucle en cours → Then fin en moins de 1 s après l'arrêt | ✅ | `Enocean.Test/SerialCommunicatorTest.cs::[AC7] AC7_Stop_WhileRunning_RunEndsWithinOneSecond` |
+| AC8 | Température décodée inchangée | Given la trame intacte, profil A5-02-05 → Then `TMP` vaut 26,7 °C à 0,05 près | ✅ | `Enocean.Test/ReferenceBehaviourTest.cs::[AC8] AC8_ParseEep_ReferenceFrameWithA50205_ReturnsTemperature` |
+| AC9 | Trame construite inchangée | Given `TMP` = 26,6667 → Then octets identiques à ceux de l'AC9 | ✅ | `Enocean.Test/ReferenceBehaviourTest.cs::[AC9] AC9_Create_A50205Temperature_BuildsReferenceBytes` |
+| AC10 | Réponse d'apprentissage UTE | Given une demande UTE → Then 1 réponse mise en file d'envoi | ✅ | `Enocean.Test/ReferenceBehaviourTest.cs::[AC10] AC10_Parse_UteTeachInAfterBaseIdRead_QueuesOneResponse` |
+| AC11 | Socle .NET 10 pour les 3 projets | Given la solution livrée → Then les 3 projets ciblent `net10.0` | ✅ | `Enocean.Test/SolutionBaselineTest.cs::[AC11] AC11_Project_TargetsNet10` (3 projets) |
+| AC12 | Aucune dépendance vulnérable | Given la solution restaurée → Then 0 paquet vulnérable listé | ✅ | `Enocean.Test/SolutionBaselineTest.cs::[AC12] AC12_RestoredSolution_HasNoVulnerablePackage` |
 
-Synthèse : 0/12 validés — Cas limites : 0/7 — Anomalies : aucune — Verdict : À VÉRIFIER
+Synthèse : 12/12 validés — Cas limites : 7/7 — Anomalies : aucune — Verdict : PRÊT À CLÔTURER
 ## Definition of Done
 - [ ] Chaque critère d'acceptation prouvé par un test automatisé vert (tableau de vérification : PRÊT À CLÔTURER)
 - [ ] Quality gate verte, revues sans finding Critical ou Major ouvert
