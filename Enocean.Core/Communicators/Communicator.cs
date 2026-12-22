@@ -86,6 +86,9 @@ namespace Enocean.Core.Communicators
             while (true)
             {
                 var (status, buffer, packet) = Packet.ParseMsg(_Buffer);
+                // Consume the frame whatever its status, as the Python reference does: a rejected frame
+                // or a throwing callback must not make the same bytes be parsed again.
+                _Buffer = buffer;
                 // If message is incomplete -> break the loop
                 if (status == PARSE_RESULT.INCOMPLETE)
                 {
@@ -113,7 +116,6 @@ namespace Enocean.Core.Communicators
                         _Callback(packet);
                     }
 
-                    _Buffer = buffer;
                     logger?.LogDebug(packet.ToString());
                 }
             }

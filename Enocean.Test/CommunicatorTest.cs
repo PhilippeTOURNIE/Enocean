@@ -120,5 +120,58 @@ namespace Enocean.Test
 
             Assert.IsTrue(com.Receive.Count() == 2);
         }
+
+        private static readonly byte[] IntactFrame =
+        [
+            0x55,
+            0x00, 0x0A, 0x07, 0x01,
+            0xEB,
+            0xA5, 0x00, 0x00, 0x55, 0x08, 0x01, 0x81, 0xB7, 0x44, 0x00,
+            0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0x2D, 0x00,
+            0x75
+        ];
+
+        [TestMethod, Timeout(1000)]
+        [DataRow(23, DisplayName = "data checksum")]
+        [DataRow(5, DisplayName = "header checksum")]
+        public void AC1_UC1_A1_Parse_CorruptedThenIntactFrame_DeliversOnlyTheIntactPacket(int corruptedIndex)
+        {
+            // Arrange
+            byte[] corrupted = [.. IntactFrame];
+            corrupted[corruptedIndex] = 0x00;
+            var received = new List<Packet>();
+            var com = new CommunicatorForTest(received.Add);
+            com.Buffer.AddRange(corrupted);
+            com.Buffer.AddRange(IntactFrame);
+
+            // Act
+            var status = com.Parse();
+
+            // Assert
+            Assert.AreEqual(PARSE_RESULT.INCOMPLETE, status);
+            Assert.HasCount(1, received);
+            Assert.IsEmpty(com.Buffer);
+        }
+
+        [TestMethod, Timeout(1000)]
+        public void UC1_Parse_CallbackThrows_DoesNotDeliverTheSameFrameAgain()
+        {
+            // Arrange
+            var calls = 0;
+            var com = new CommunicatorForTest(_ =>
+            {
+                calls++;
+                throw new InvalidOperationException("callback failure");
+            });
+            com.Buffer.AddRange(IntactFrame);
+            Assert.ThrowsExactly<InvalidOperationException>(() => com.Parse());
+
+            // Act
+            var status = com.Parse();
+
+            // Assert
+            Assert.AreEqual(PARSE_RESULT.INCOMPLETE, status);
+            Assert.AreEqual(1, calls);
+        }
     }
 }
