@@ -138,6 +138,25 @@ namespace Enocean.Test
             Assert.AreEqual(0, values.Count);
         }
 
+        [TestMethod, TestCategory("UC2-E2")]
+        public void UC2_E2_SetEep_AfterUnknownProfileSelection_ThrowsAndLeavesPacketUnchanged()
+        {
+            // Arrange: a known profile first, which must not be written to once an unknown one is selected.
+            var packet = ParseTemperatureFrame();
+            Assert.IsTrue(packet.SelectEEP(0x02, 0x05));
+            Assert.IsFalse(packet.SelectEEP(0x02, 0xFF));
+            var data = packet.Data.ToList();
+            var status = packet.Status;
+
+            // Act
+            Assert.ThrowsExactly<InvalidOperationException>(
+                () => packet.SetEEP(new Dictionary<string, object> { ["TMP"] = 10.0 }));
+
+            // Assert
+            CollectionAssert.AreEqual(data, packet.Data);
+            Assert.AreEqual(status, packet.Status);
+        }
+
         private static Packet ParseTemperatureFrame()
         {
             var (status, _, packet) = Packet.ParseMsg(TemperatureFrame.ToList());

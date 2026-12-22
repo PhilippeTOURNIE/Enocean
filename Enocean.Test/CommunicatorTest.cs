@@ -131,7 +131,46 @@ namespace Enocean.Test
             0x75
         ];
 
-        [TestMethod, Timeout(1000)]
+        [TestMethod, Timeout(1000), TestCategory("AC1"), TestCategory("UC1-nominal")]
+        public void AC1_UC1_Parse_IntactFrame_DeliversItOnceToTheCallback()
+        {
+            // Arrange
+            var received = new List<Packet>();
+            var com = new CommunicatorForTest(received.Add);
+            com.Buffer.AddRange(IntactFrame);
+
+            // Act
+            com.Parse();
+
+            // Assert
+            Assert.HasCount(1, received);
+            CollectionAssert.AreEqual(IntactFrame[6..16], received[0].Data);
+            CollectionAssert.AreEqual(IntactFrame[16..23], received[0].Optional);
+            Assert.IsEmpty(com.Receive);
+        }
+
+        // Both frames of AC1 carry the same data: only a lone corrupted frame shows that it is not delivered.
+        [TestMethod, Timeout(1000), TestCategory("AC1"), TestCategory("UC1-A1")]
+        [DataRow(23, DisplayName = "data checksum")]
+        [DataRow(5, DisplayName = "header checksum")]
+        public void AC1_UC1_A1_Parse_CorruptedFrameAlone_DeliversNothing(int corruptedIndex)
+        {
+            // Arrange
+            byte[] corrupted = [.. IntactFrame];
+            corrupted[corruptedIndex] = 0x00;
+            var received = new List<Packet>();
+            var com = new CommunicatorForTest(received.Add);
+            com.Buffer.AddRange(corrupted);
+
+            // Act
+            com.Parse();
+
+            // Assert
+            Assert.IsEmpty(received);
+            Assert.IsEmpty(com.Buffer);
+        }
+
+        [TestMethod, Timeout(1000), TestCategory("AC1"), TestCategory("UC1-A1")]
         [DataRow(23, DisplayName = "data checksum")]
         [DataRow(5, DisplayName = "header checksum")]
         public void AC1_UC1_A1_Parse_CorruptedThenIntactFrame_DeliversOnlyTheIntactPacket(int corruptedIndex)

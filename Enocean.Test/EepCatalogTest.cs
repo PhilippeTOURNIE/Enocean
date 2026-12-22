@@ -21,7 +21,7 @@ namespace Enocean.Test
             0x75
         };
 
-        [TestMethod, TestCategory("AC2"), TestCategory("UC2-nominal")]
+        [TestMethod, TestCategory("AC2"), TestCategory("UC2-A1")]
         public void AC2_UC2_ParseEep_FromEmptyDirectory_ReturnsRawTemperature()
         {
             RunFromTemporaryDirectory(catalogInDirectory: null, () =>

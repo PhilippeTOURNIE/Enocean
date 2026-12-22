@@ -9,7 +9,7 @@ namespace Enocean.Test
     {
         private const string SolutionFile = "enocean.api.sln";
 
-        [TestMethod]
+        [TestMethod, TestCategory("AC11"), TestCategory("UC7-nominal")]
         [DataRow("Enocean.Core/Enocean.Core.csproj")]
         [DataRow("Enocean.Console/Enocean.Console.csproj")]
         [DataRow("Enocean.Test/Enocean.Test.csproj")]
@@ -25,7 +25,7 @@ namespace Enocean.Test
             CollectionAssert.AreEqual(new[] { "net10.0" }, frameworks);
         }
 
-        [TestMethod]
+        [TestMethod, TestCategory("AC12"), TestCategory("UC7-nominal")]
         public void AC12_RestoredSolution_HasNoVulnerablePackage()
         {
             var (exitCode, output, error) = RunDotnet(

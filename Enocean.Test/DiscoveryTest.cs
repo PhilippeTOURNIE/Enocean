@@ -71,7 +71,7 @@
             Assert.AreEqual("Switch Buttons  ", result);
         }
 
-        [TestMethod, TestCategory("AC4")]
+        [TestMethod, TestCategory("AC4"), TestCategory("UC3-nominal")]
         public void AC4_UC3_DiscoverFromRorg_SecondPacketKnownProfile_ReturnsFuncAndTypeDescriptions()
         {
             // Arrange
