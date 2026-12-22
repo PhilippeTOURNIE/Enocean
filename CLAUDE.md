@@ -3,7 +3,7 @@
 Bibliothèque C# pour le protocole radio EnOcean (trames ESP3 sur port série, profils EEP), portage de https://github.com/kipe/enocean (Python).
 
 ## Stack
-- .NET 8 (`net8.0`), solution `enocean.api.sln` ; `System.IO.Ports`, `Microsoft.Extensions.Logging`, Newtonsoft.Json.
+- .NET 10 LTS (`net10.0`), solution `enocean.api.sln` ; `System.IO.Ports`, `Microsoft.Extensions.Logging` (Core : abstractions seules), paquets Microsoft en 10.x.
 - Pas d'API ASP.NET Core, pas de base de données, pas de front Angular à ce jour (malgré le nom de la solution).
 - Tests : MSTest 3 sous VSTest (pas Microsoft Testing Platform).
 
