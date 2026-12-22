@@ -1,0 +1,24 @@
+.factory/logs/
+.factory/gate.*
+.factory/stop.count
+.factory/active
+.factory/agent-reviews/
+.factory/friction.log
+.factory/kaizen/
+.factory/reviews/
+.factory/work/*/out/
+.factory/work/*/returns/
+.factory/deps/
+# >>> factory: plugin copy not versioned, only its living data (install.sh)
+/.claude/skills/factory/**
+!/.claude/skills/factory/**/
+!/.claude/skills/factory/**/*.env
+!/.claude/skills/factory/**/specs/**
+!/.claude/skills/factory/**/config/**
+# <<< factory
+# .NET build output
+bin/
+obj/
+.vs/
+*.user
+TestResults/
