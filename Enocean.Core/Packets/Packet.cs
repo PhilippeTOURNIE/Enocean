@@ -171,6 +171,13 @@ namespace Enocean.Core.Packets
                 return (PARSE_RESULT.CRC_MISMATCH, buf, null);
             }
 
+            // The checksums only prove the transfer: anyone in radio range chooses the content.
+            if (IsTooShort(packet_type, data, opt_data))
+            {
+                logger?.LogError("Frame too short, rejected: packet type {PacketType}, data length {DataLength}, optional length {OptionalLength}", packet_type, data.Count, opt_data.Count);
+                return (PARSE_RESULT.TOO_SHORT, buf, null);
+            }
+
             Packet packet;
             if (packet_type == PACKET.RADIO_ERP1)
             {
@@ -198,6 +205,25 @@ namespace Enocean.Core.Packets
 
             return (PARSE_RESULT.OK, buf, packet);
         }
+
+        /// <summary>
+        /// True when building the packet would read past the end of the frame.
+        /// </summary>
+        private static bool IsTooShort(PACKET packet_type, List<byte> data, List<byte> optional) => packet_type switch
+        {
+            PACKET.RADIO_ERP1 when data.Count > 0 => (RORG)data[0] switch
+            {
+                // RORG, data, sender (4) and status: the learn bit is read in the data.
+                RORG.BS1 or RORG.BS4 => data.Count < 7,
+                // The teach-in request has 7 data bytes.
+                RORG.UTE => data.Count < 13,
+                // The status of a VLD telegram is read in the optional data.
+                RORG.VLD => optional.Count == 0,
+                _ => false
+            },
+            PACKET.RADIO_ERP1 or PACKET.RESPONSE or PACKET.EVENT => data.Count == 0,
+            _ => false
+        };
 
         public static Packet Create(PACKET packet_type, RORG rorg, int rorg_func, int rorg_type, int? direction = null, int? command = null,
             List<byte>? destination = null, List<byte>? sender = null, bool learn = false, Dictionary<string, object>? kwargs = null)

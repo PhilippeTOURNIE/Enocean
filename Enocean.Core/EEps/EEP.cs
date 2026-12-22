@@ -118,9 +118,12 @@ namespace Enocean.Core.EEps
         /// <returns></returns>
         public Dictionary<string, StateItem> GetBoolean(Status status, BitArray bitarray)
         {
-            int rawValue = GetRaw(status, bitarray);
-
             var dico = new Dictionary<string, StateItem>();
+            if (GetRaw(status, bitarray) is not int rawValue)
+            {
+                return dico;
+            }
+
             dico.Add(
                 status.Shortcut!,
                 new StateItem()
@@ -138,7 +141,10 @@ namespace Enocean.Core.EEps
 
         public Dictionary<string, StateItem> GetEnum(Enum en, BitArray bitarray)
         {
-            int rawValue = GetRaw(en, bitarray);
+            if (GetRaw(en, bitarray) is not int rawValue)
+            {
+                return new();
+            }
 
             string? description;
             var item = en.Item.FirstOrDefault(i => i.Value == rawValue);
@@ -174,7 +180,10 @@ namespace Enocean.Core.EEps
         /// <returns></returns>
         public Dictionary<string, StateItem> GetValue(Value value, BitArray bitarray)
         {
-            int rawValue = GetRaw(value, bitarray);
+            if (GetRaw(value, bitarray) is not int rawValue)
+            {
+                return new();
+            }
 
             var rng = value.Range!;
             var rng_min = float.Parse(rng.Min!);
@@ -219,13 +228,19 @@ namespace Enocean.Core.EEps
         /// </summary>
         /// <param name="raw"></param>
         /// <param name="bitArray"></param>
-        private int GetRaw(IRaw raw, BitArray bitArray)
+        /// <returns>Null when the field starts past the received data.</returns>
+        private int? GetRaw(IRaw raw, BitArray bitArray)
         {
             string binaryString = "";
             var b = bitArray.Skip(raw.Offset).Take(raw.Size);
             for (int i = 0; i < b.Length; i++)
             {
                 binaryString += b[i] ? '1' : '0';
+            }
+
+            if (binaryString.Length == 0)
+            {
+                return null;
             }
 
             return Convert.ToInt32(binaryString, 2);
