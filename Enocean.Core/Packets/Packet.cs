@@ -137,18 +137,14 @@ namespace Enocean.Core.Packets
             // Bytes from the sync byte on; anything before it is noise.
             int available = buf.Count - start;
 
-            int data_len = 0;
-            int opt_len = 0;
-            try
-            {
-                data_len = buf[start + 1] << 8 | buf[start + 2];
-                opt_len = buf[start + 3];
-            }
-            catch
+            // Sync byte, data length (2 bytes) and optional length are needed to size the frame.
+            if (available < 4)
             {
                 return (PARSE_RESULT.INCOMPLETE, buf.GetRange(start, available), null);
             }
 
+            int data_len = buf[start + 1] << 8 | buf[start + 2];
+            int opt_len = buf[start + 3];
             int msg_len = 6 + data_len + opt_len + 1;
             if (available < msg_len)
             {
