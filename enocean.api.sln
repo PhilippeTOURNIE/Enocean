@@ -3,7 +3,7 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.8.34330.188
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Enocean.Core", "Enocean.core\Enocean.Core.csproj", "{AF6C076E-DE22-4D1D-BCA0-ED8DA0D9D4F9}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Enocean.Core", "Enocean.Core\Enocean.Core.csproj", "{AF6C076E-DE22-4D1D-BCA0-ED8DA0D9D4F9}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Enocean.Test", "Enocean.Test\Enocean.Test.csproj", "{5507D263-8290-4E62-B3F2-185F4A3931D8}"
 EndProject
