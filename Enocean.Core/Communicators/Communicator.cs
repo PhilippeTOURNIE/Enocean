@@ -23,6 +23,11 @@ namespace Enocean.Core.Communicators
         /// </summary>
         private static readonly TimeSpan IdleWait = TimeSpan.FromMilliseconds(25);
         private readonly object _sendSignal = new();
+        private readonly object _baseIdLock = new();
+        /// <summary>
+        /// The Base ID request waiting for its response, shared by every caller; guarded by <see cref="_baseIdLock"/>.
+        /// </summary>
+        private TaskCompletionSource<List<byte>?>? _baseIdRequest;
         protected List<byte> _Buffer;
         protected readonly ConcurrentQueue<Packet> _Transmit;
         protected readonly ConcurrentQueue<Packet> _Receive;
@@ -154,6 +159,8 @@ namespace Enocean.Core.Communicators
         private void Deliver(Packet packet)
         {
             packet.Received = DateTime.Now;
+            // Before the callback, which may be slow or throw.
+            CompleteBaseIdRequest(packet);
 
             if (packet is UTETeachInPacket teachInPacket && _TeachIn && _BaseId != null)
             {
@@ -174,55 +181,70 @@ namespace Enocean.Core.Communicators
             logger?.LogDebug(packet.ToString());
         }
 
-        public List<byte>? BaseId
+        /// <summary>
+        /// Takes the Base ID from the response to the pending request, if this packet is one.
+        /// </summary>
+        private void CompleteBaseIdRequest(Packet packet)
         {
-            get
+            if (packet is not ResponsePacket { Response: (int)RETURN_CODE.OK, ResponseData.Count: 4 } response)
             {
-                // Fetches Base ID from the transmitter, if required. Otherwise returns the currently set Base ID.
-                // If base id is already set, return it.
+                return;
+            }
+
+            TaskCompletionSource<List<byte>?> request;
+            lock (_baseIdLock)
+            {
+                if (_baseIdRequest is null)
+                {
+                    return;
+                }
+
+                request = _baseIdRequest;
+                _baseIdRequest = null;
+                _BaseId = response.ResponseData;
+            }
+
+            request.SetResult(response.ResponseData);
+        }
+
+        /// <summary>
+        /// Gives the Base ID of the module without blocking, asking the module for it if it is not known yet.
+        /// The request is sent by the processing loop and its response also reaches the callback or
+        /// <see cref="Receive"/>. Calls made while a request is pending share it. Do not wait for the result
+        /// inside the callback: it runs while receiving.
+        /// </summary>
+        public Task<List<byte>?> RequestBaseIdAsync()
+        {
+            TaskCompletionSource<List<byte>?> request;
+            lock (_baseIdLock)
+            {
                 if (_BaseId != null)
                 {
-                    return _BaseId;
+                    return Task.FromResult<List<byte>?>(_BaseId);
                 }
 
-                // A response does not name its request: one received before the request cannot be its answer.
-                // By reference: two packets with the same bytes are equal.
-                var receivedBefore = new HashSet<Packet>(_Receive, ReferenceEqualityComparer.Instance);
-
-                // Send COMMON_COMMAND 0x08, CO_RD_IDBASE request to the module
-                Send(new Packet(PACKET.COMMON_COMMAND, new List<byte> { 0x08 }));
-
-                // Loop over 10 times, to make sure we catch the response.
-                // Thanks to timeout, shouldn't take more than a second.
-                // Unfortunately, all other messages received during this time are ignored.
-                for (int i = 0; i < 10; i++)
+                if (_baseIdRequest != null)
                 {
-                    if (!_Receive.TryDequeue(out var packet))
-                    {
-                        // Queue is empty, continue to the next iteration
-                        continue;
-                    }
-                    // We're only interested in responses to the request in question.
-                    if (packet.PacketType == PACKET.RESPONSE && packet is ResponsePacket && ((ResponsePacket)packet).Response == (int)RETURN_CODE.OK && ((ResponsePacket)packet).ResponseData.Count == 4 && !receivedBefore.Contains(packet))
-                    {
-                        // Base ID is set in the response data.
-                        _BaseId = ((ResponsePacket)packet).ResponseData;
-                        // Put packet back to the Queue, so the user can also react to it if required...
-                        _Receive.Enqueue(packet);
-                        break;
-                    }
-                    // Put other packets back to the Queue.
-                    _Receive.Enqueue(packet);
-                    Thread.Sleep(1000); // Simulate timeout
+                    return _baseIdRequest.Task;
                 }
-                // Return the current Base ID (might be null).
-                return _BaseId;
+
+                // Asynchronous continuations: the caller's code must not run on the receiving thread.
+                request = _baseIdRequest = new(TaskCreationOptions.RunContinuationsAsynchronously);
             }
-            set
-            {
-                // Sets the Base ID manually, only for testing purposes. '''
-                _BaseId = value;
-            }
+
+            // COMMON_COMMAND 0x08: CO_RD_IDBASE.
+            Send(new Packet(PACKET.COMMON_COMMAND, [0x08]));
+            return request.Task;
+        }
+
+        /// <summary>
+        /// Base ID of the module, null while unknown. Reading it sends nothing: see <see cref="RequestBaseIdAsync"/>.
+        /// </summary>
+        public List<byte>? BaseId
+        {
+            get => _BaseId;
+            // Sets the Base ID manually, only for testing purposes.
+            set => _BaseId = value;
         }
 
     }

@@ -1,34 +1,35 @@
 ﻿using Enocean.Core.Communicators;
 using Enocean.Core.Constants;
 using Enocean.Core.Packets;
+using System.Diagnostics;
 
 namespace Enocean.Test
 {
     /// <summary>
-    /// Only a response received after the CO_RD_IDBASE request answers it.
+    /// Only a response received after the CO_RD_IDBASE request answers it, and asking never blocks.
     /// </summary>
     [TestClass]
     [TestCategory("BUG-202612231624")]
     public class BaseIdRequestTest
     {
-        // About 2 s per case: the getter pauses 1 s after each packet that is not the answer.
-        [TestMethod, Timeout(10_000)]
+        private static readonly byte[] ModuleBaseId = [0xFF, 0x87, 0xCA, 0x00];
+
+        [TestMethod, Timeout(5000)]
         [DataRow(new byte[] { 0xFF, 0x87, 0xCA, 0x00 }, DisplayName = "another Base ID")]
         [DataRow(new byte[] { 0xFF, 0x80, 0x00, 0x01 }, DisplayName = "same bytes as the earlier response")]
         public async Task BaseId_ResponseAlreadyInTheQueue_TakesTheOneReceivedAfterTheRequest(byte[] answeredId)
         {
             // Arrange
             var com = new CommunicatorForTest();
-            com.Buffer.AddRange(SimulatedModule.BaseIdResponse([0xFF, 0x80, 0x00, 0x01]));
-            com.Parse();
+            SimulatedModule.Answer(com, [0xFF, 0x80, 0x00, 0x01]);
             var earlier = com.Receive.Single();
-            var answering = SimulatedModule.AnswerNextRequest(com, answeredId);
 
             // Act
-            var baseId = com.BaseId;
+            var request = com.RequestBaseIdAsync();
+            SimulatedModule.Answer(com, answeredId);
+            var baseId = await request.WaitAsync(TimeSpan.FromSeconds(1));
 
             // Assert
-            await answering;
             Assert.HasCount(2, com.Receive);
             Assert.AreEqual(1, com.Receive.Count(packet => ReferenceEquals(packet, earlier)));
             var answer = (ResponsePacket)com.Receive.Single(packet => !ReferenceEquals(packet, earlier));
@@ -36,34 +37,167 @@ namespace Enocean.Test
             // Same list, not only same bytes: tells the answer from an identical earlier response.
             Assert.AreSame(answer.ResponseData, baseId);
         }
+
+        [TestMethod, Timeout(5000), TestCategory("AC16"), TestCategory("UC9-nominal")]
+        public async Task AC16_UC9_RequestBaseIdAsync_WithCallbackAndRunningLoop_ReturnsTheModuleBaseId()
+        {
+            // Arrange
+            var received = new List<Packet>();
+            var com = new SimulatedSerialCommunicator(received.Add);
+            var loop = Task.Run(com.Run);
+            try
+            {
+                // Act
+                var request = com.RequestBaseIdAsync();
+                await com.FirstWrite.WaitAsync(TimeSpan.FromSeconds(2));
+                com.SimulateData(SimulatedModule.BaseIdResponse(ModuleBaseId));
+                var baseId = await request.WaitAsync(TimeSpan.FromSeconds(1));
+
+                // Assert
+                CollectionAssert.AreEqual(ModuleBaseId, baseId);
+                Assert.HasCount(1, received);
+                Assert.IsInstanceOfType<ResponsePacket>(received[0]);
+            }
+            finally
+            {
+                com.Stop();
+                await loop;
+            }
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("AC18"), TestCategory("UC9-nominal")]
+        public void AC18_UC9_RequestBaseIdAsync_SilentModule_ReturnsAtOnceAndStaysPending()
+        {
+            // Arrange
+            var com = new CommunicatorForTest();
+            var clock = Stopwatch.StartNew();
+
+            // Act
+            var request = com.RequestBaseIdAsync();
+
+            // Assert
+            Assert.IsLessThan(TimeSpan.FromMilliseconds(100), clock.Elapsed);
+            Assert.IsFalse(request.IsCompleted);
+            Assert.HasCount(1, com.Transmit);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("AC22"), TestCategory("UC9-A1")]
+        public async Task AC22_UC9_A1_RequestBaseIdAsync_BaseIdAlreadyObtained_SendsNoNewRequest()
+        {
+            // Arrange
+            var com = new CommunicatorForTest();
+            var first = com.RequestBaseIdAsync();
+            SimulatedModule.Answer(com, ModuleBaseId);
+            await first.WaitAsync(TimeSpan.FromSeconds(1));
+            com.Transmit.Clear();
+            var clock = Stopwatch.StartNew();
+
+            // Act
+            var baseId = await com.RequestBaseIdAsync().WaitAsync(TimeSpan.FromSeconds(1));
+
+            // Assert
+            Assert.IsLessThan(TimeSpan.FromMilliseconds(100), clock.Elapsed);
+            CollectionAssert.AreEqual(ModuleBaseId, baseId);
+            Assert.IsEmpty(com.Transmit);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("AC23"), TestCategory("UC9-A2")]
+        public async Task AC23_UC9_A2_RequestBaseIdAsync_WithoutCallback_KeepsEveryPacketInOrder()
+        {
+            // Arrange
+            var com = new CommunicatorForTest();
+            com.Buffer.AddRange(RadioFrame(0x0A));
+            com.Buffer.AddRange(RadioFrame(0x0B));
+            com.Parse();
+
+            // Act
+            var request = com.RequestBaseIdAsync();
+            com.Buffer.AddRange(RadioFrame(0x0C));
+            SimulatedModule.Answer(com, ModuleBaseId);
+            var baseId = await request.WaitAsync(TimeSpan.FromSeconds(1));
+
+            // Assert
+            CollectionAssert.AreEqual(ModuleBaseId, baseId);
+            var queued = com.Receive.ToArray();
+            Assert.HasCount(4, queued);
+            CollectionAssert.AreEqual(new byte[] { 0x0A, 0x0B, 0x0C }, queued.Take(3).Select(packet => packet.Data[1]).ToArray());
+            Assert.IsInstanceOfType<ResponsePacket>(queued[3]);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("UC9-A4")]
+        public async Task UC9_A4_RequestBaseIdAsync_TwoSimultaneousCalls_ShareOneRequest()
+        {
+            // Arrange
+            var com = new CommunicatorForTest();
+            using var start = new Barrier(2);
+            Task<List<byte>?> Ask()
+            {
+                start.SignalAndWait();
+                return com.RequestBaseIdAsync();
+            }
+
+            // Act
+            var calls = new[] { Task.Factory.StartNew(Ask, TaskCreationOptions.LongRunning), Task.Factory.StartNew(Ask, TaskCreationOptions.LongRunning) };
+            var requests = await Task.WhenAll(calls);
+            var sent = com.Transmit.Count;
+            SimulatedModule.Answer(com, ModuleBaseId);
+            var results = await Task.WhenAll(requests).WaitAsync(TimeSpan.FromSeconds(1));
+
+            // Assert
+            Assert.AreEqual(1, sent);
+            CollectionAssert.AreEqual(ModuleBaseId, results[0]);
+            Assert.AreSame(results[0], results[1]);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("UC9-A5")]
+        public async Task UC9_A5_RequestBaseIdAsync_FromTheCallback_ReturnsThenCompletes()
+        {
+            // Arrange
+            Task<List<byte>?>? request = null;
+            CommunicatorForTest com = null!;
+            com = new CommunicatorForTest(_ => request ??= com.RequestBaseIdAsync());
+            com.Buffer.AddRange(RadioFrame(0x0A));
+
+            // Act
+            com.Parse();
+            SimulatedModule.Answer(com, ModuleBaseId);
+
+            // Assert
+            Assert.IsNotNull(request);
+            CollectionAssert.AreEqual(ModuleBaseId, await request.WaitAsync(TimeSpan.FromSeconds(1)));
+        }
+
+        // The result is given before the callback runs: a failing callback cannot lose the Base ID.
+        [TestMethod, Timeout(5000), TestCategory("UC9-nominal")]
+        public async Task UC9_RequestBaseIdAsync_CallbackThrowsOnTheResponse_StillGivesTheBaseId()
+        {
+            // Arrange
+            var com = new CommunicatorForTest(_ => throw new InvalidOperationException("callback failure"));
+            var request = com.RequestBaseIdAsync();
+
+            // Act
+            Assert.ThrowsExactly<InvalidOperationException>(() => SimulatedModule.Answer(com, ModuleBaseId));
+
+            // Assert
+            CollectionAssert.AreEqual(ModuleBaseId, await request.WaitAsync(TimeSpan.FromSeconds(1)));
+        }
+
+        private static byte[] RadioFrame(byte value) =>
+            Esp3.Frame(PACKET.RADIO, [0xF6, value, 0x01, 0x81, 0xB7, 0x44, 0x30], [0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0x2D, 0x00]);
     }
 
     /// <summary>
-    /// The EnOcean module at the other end of the link, answering from its own thread.
+    /// The EnOcean module at the other end of the link.
     /// </summary>
     internal static class SimulatedModule
     {
         public static byte[] BaseIdResponse(byte[] baseId) =>
             Esp3.Frame(PACKET.RESPONSE, [(byte)RETURN_CODE.OK, .. baseId]);
 
-        /// <summary>
-        /// Sends the Base ID once a request is waiting in <see cref="Communicator.Transmit"/>, which must be empty
-        /// at the call. The request stays there. The getter only waits while <see cref="Communicator.Receive"/>
-        /// holds a packet: put one there first.
-        /// </summary>
-        public static Task AnswerNextRequest(Communicator com, byte[] baseId)
+        public static void Answer(Communicator com, byte[] baseId)
         {
-            Assert.IsEmpty(com.Transmit);
-            Assert.IsNotEmpty(com.Receive);
-
-            return Task.Factory.StartNew(
-                () =>
-                {
-                    Assert.IsTrue(SpinWait.SpinUntil(() => !com.Transmit.IsEmpty, TimeSpan.FromSeconds(5)), "no request");
-                    com.Buffer.AddRange(BaseIdResponse(baseId));
-                    com.Parse();
-                },
-                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            com.Buffer.AddRange(BaseIdResponse(baseId));
+            com.Parse();
         }
     }
 }

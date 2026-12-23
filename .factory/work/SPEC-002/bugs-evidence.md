@@ -8,3 +8,8 @@
 ## M1 — boucle de traitement au repos (AC13)
 - Rouge (avant correction) : `AC13_Run_EmptySendQueueForFiveSeconds_UsesLessThan250MillisecondsOfProcessorTime` échoue, 5,03 s de temps processeur pour 5 s au repos (borne : 250 ms) ; AC14 et `UC8_Stop_AtRest_…` réussis (non-régression).
 - Vert (après correction) : même test réussi ; `fx run test` 264/264.
+- Mesure corrigée pendant T4 : AC13 compte le temps processeur du seul thread de la boucle (le total du processus incluait la compilation JIT : 328 ms au premier lancement, boucle à 0 ms). Même test sur la boucle antérieure à T3 : échec, 5 s.
+
+## M3 — demande du Base ID (AC16, AC18, AC23)
+- Rouge (`RequestBaseIdAsync()` provisoire rendant `Task.FromResult(BaseId)` avec l'ancien getter) : 9 tests de `BaseIdRequestTest` sur 9 en échec, dont `AC16_UC9_…` (avec callback et boucle active, Base ID absent au lieu de `FF:87:CA:00`), `AC18_UC9_…` (demande déjà terminée au lieu de rester en cours) et `AC23_UC9_A2_…` (expiration après 5 s avec des paquets en file).
+- Vert (après correction) : `BaseIdRequestTest`, `CommunicatorTest` et `ReferenceBehaviourTest` 37/37 ; `fx run test` 271/271.

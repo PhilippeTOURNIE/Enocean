@@ -65,15 +65,15 @@ namespace Enocean.Test
         }
 
         [TestMethod, TestCategory("AC10"), TestCategory("UC5-nominal")]
-        public void AC10_Parse_UteTeachInAfterBaseIdRead_QueuesOneResponse()
+        public async Task AC10_Parse_UteTeachInAfterBaseIdRead_QueuesOneResponse()
         {
-            // Arrange: the module answers the Base ID request while the getter waits (about 2 s).
+            // Arrange: the module answers the Base ID request.
             var communicator = new CommunicatorForTest();
             communicator.Buffer.AddRange(TemperatureFrame);
             communicator.Parse();
-            var answering = SimulatedModule.AnswerNextRequest(communicator, [0xFF, 0x87, 0xCA, 0x00]);
-            CollectionAssert.AreEqual(new List<byte> { 0xFF, 0x87, 0xCA, 0x00 }, communicator.BaseId);
-            answering.GetAwaiter().GetResult();
+            var baseId = communicator.RequestBaseIdAsync();
+            SimulatedModule.Answer(communicator, [0xFF, 0x87, 0xCA, 0x00]);
+            CollectionAssert.AreEqual(new List<byte> { 0xFF, 0x87, 0xCA, 0x00 }, await baseId.WaitAsync(TimeSpan.FromSeconds(1)));
             // Reading the Base ID queued the CO_RD_IDBASE request: remove it before counting responses.
             var request = communicator.GetFromSendQueue();
             Assert.AreEqual(PACKET.COMMON_COMMAND, request?.PacketType);
