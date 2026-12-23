@@ -12,12 +12,12 @@ namespace Enocean.Test
     [TestClass]
     public class UtilTest
     {
-        [TestMethod,Timeout(100)]
+        [TestMethod, Timeout(100)]
         public void ToBitArray()
         {
             var bitArray = Utils.ToBitArray(new byte[] { 0x00, 0x00, 0x55, 0x08 });
             string binaryString = "";
-            var b =bitArray.Skip(16).Take(8);
+            var b = bitArray.Skip(16).Take(8);
             for (int i = 0; i < b.Length; i++)
             {
                 binaryString += b[i] ? '1' : '0';
@@ -28,16 +28,16 @@ namespace Enocean.Test
             Assert.IsTrue(t == 85);
         }
 
-        [TestMethod,Timeout(100)]
+        [TestMethod, Timeout(100)]
         public void FromBitArray()
         {
             var bitArray = Utils.ToBitArray(new byte[] { 0x30 });
 
-            var res=Utils.FromBitArray(bitArray);
-             Assert.IsTrue(res == 0x30);
+            var res = Utils.FromBitArray(bitArray);
+            Assert.IsTrue(res == 0x30);
         }
 
-        [TestMethod,Timeout(100)]
+        [TestMethod, Timeout(100)]
         public void FromBitArray2()
         {
             var bitArray = Utils.ToBitArray(new byte[] { 0x00, 0x10, 0x55, 0x08 });
@@ -49,7 +49,7 @@ namespace Enocean.Test
             Assert.IsTrue(res[3] == 0x08);
         }
 
-        [TestMethod,Timeout(100)]
+        [TestMethod, Timeout(100)]
         public void TestSkip()
         {
             var b = new BitArray(new bool[] { false, true, false });
@@ -58,7 +58,7 @@ namespace Enocean.Test
             Assert.IsTrue(res.Length == 2);
         }
 
-        [TestMethod,Timeout(100)]
+        [TestMethod, Timeout(100)]
         public void TestTake()
         {
             var b = new BitArray(new bool[] { false, true, true });

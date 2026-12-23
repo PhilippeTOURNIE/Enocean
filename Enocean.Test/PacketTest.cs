@@ -22,7 +22,7 @@ namespace Enocean.Test
             public int data_len;
             public int opt_len;
         }
-        [TestMethod,Timeout(100)]
+        [TestMethod, Timeout(100)]
         public void PacketExamples()
         {
             var telegramms = new List<TestTelegram>()
@@ -157,7 +157,7 @@ namespace Enocean.Test
             }
         }
 
-        [TestMethod,Timeout(100)]
+        [TestMethod, Timeout(100)]
         public void PacketFails()
         {
             // Tests designed to fail.
@@ -207,7 +207,7 @@ namespace Enocean.Test
 
         }
 
-        [TestMethod,Timeout(100)]
+        [TestMethod, Timeout(100)]
         public void PacketEquals()
         {
             var data_1 = new List<byte>(){
@@ -230,7 +230,7 @@ namespace Enocean.Test
 
             Assert.IsTrue(packet_1!.ToString() == packet_2!.ToString());
         }
-        [TestMethod,Timeout(100)]
+        [TestMethod, Timeout(100)]
         public void PacketEvent()
         {
             var data = new List<byte>() {
@@ -242,7 +242,7 @@ namespace Enocean.Test
 
             var (_, _, packet) = Packet.ParseMsg(data);
             Assert.IsTrue(packet is EventPacket);
-            Assert.IsTrue(((EventPacket)packet).Event ==(int) EVENT_CODE.SA_RECLAIM_NOT_SUCCESFUL);
+            Assert.IsTrue(((EventPacket)packet).Event == (int)EVENT_CODE.SA_RECLAIM_NOT_SUCCESFUL);
             Assert.IsTrue(((EventPacket)packet).EventData.Count() == 0);
             Assert.IsTrue(packet.Optional.Count() == 0);
         }

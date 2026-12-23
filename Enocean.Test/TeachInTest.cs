@@ -14,7 +14,7 @@ namespace Enocean.Test
             var e = new EEP();
         }
 
-        [TestMethod,Timeout(100)]
+        [TestMethod, Timeout(100)]
         public void ute_in()
         {
             var communicator_base_id = new List<byte> { 0xDE, 0xAD, 0xBE, 0xEF };
@@ -60,10 +60,10 @@ namespace Enocean.Test
             }
         }
 
-        [TestMethod(),Timeout(100)]
+        [TestMethod(), Timeout(100)]
         public void ute_in_2()
         {
-            var communicator_base_id = new List<byte> { 0x05,0xA1, 0xDB, 0xFC };
+            var communicator_base_id = new List<byte> { 0x05, 0xA1, 0xDB, 0xFC };
 
             var (status, buf, packet) = Packet.ParseMsg(
                     new List<byte> {

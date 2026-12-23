@@ -1,0 +1,1 @@
+- [Référence d'architecture](architecture-baseline.md) — bibliothèque en couches (inferred), règles R1-R7, pièges, prérequis H1-H4 avant un hôte API

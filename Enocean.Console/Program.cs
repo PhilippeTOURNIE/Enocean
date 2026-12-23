@@ -13,7 +13,7 @@ var MaterialList = new List<Material>() {
     new Material {Description="Push Button", Rorg =RORG.RPS, RorgFunc =0x01 ,RorgType = 0x01 , Sender = [0x00,0x32,0xCE,0xA5]  },
     new Material {Description="Occupancy", Rorg =RORG.BS4, RorgFunc =0x07 ,RorgType = 0x01 , Sender = [0x05,0x17,0xD2,0x54]  }};
 
-Action<Packet?> display = (p) =>
+Action<Packet> display = (p) =>
 {
     if (p.PacketType == PACKET.RESPONSE)
     {
@@ -22,11 +22,11 @@ Action<Packet?> display = (p) =>
     }
     if (p is UTETeachInPacket utep)
     {
-        if ( !MaterialList.Any(m => m.Sender.SequenceEqual(utep.Sender)))
+        if (!MaterialList.Any(m => m.Sender.SequenceEqual(utep.Sender)))
         {
             var description = utep.EEPObject.DiscoverFromRorg(utep.RorgOfEep, utep.RorgFunc, utep.RorgType);
-            MaterialList.Add(new Material { Description = description??"", Rorg = utep.RorgOfEep, RorgFunc = utep.RorgFunc, RorgType = utep.RorgType, Sender = utep.Sender });
-        } 
+            MaterialList.Add(new Material { Description = description ?? "", Rorg = utep.RorgOfEep, RorgFunc = utep.RorgFunc, RorgType = utep.RorgType, Sender = utep.Sender });
+        }
     }
     if (p is RadioPacket rp)
     {
@@ -103,7 +103,7 @@ prop["POS"] = 0;
 prop["ANG"] = 127;
 prop["REPO"] = 0;
 prop["LOCK"] = 0;
- packetSendCmd = RadioPacket.CreateRadio(RORG.VLD, 0x05, 0x00, null, 1, dest, sender, false, prop);
+packetSendCmd = RadioPacket.CreateRadio(RORG.VLD, 0x05, 0x00, null, 1, dest, sender, false, prop);
 ser.Send(packetSendCmd);
 Console.WriteLine("please key for ended");
 Console.ReadKey();

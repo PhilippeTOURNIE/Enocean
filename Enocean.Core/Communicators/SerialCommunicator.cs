@@ -23,13 +23,18 @@ namespace Enocean.Core.Communicators
 
         private void _serialPort_DataReceived(object sender, SerialDataReceivedEventArgs ee)
         {
+            HandleDataReceived();
+        }
+
+        /// <summary>
+        /// Reads the available bytes and parses them. A read error closes the port and stops the communicator.
+        /// </summary>
+        protected void HandleDataReceived()
+        {
             // Read chars from serial port as hex numbers
             try
             {
-                byte[] bt = new byte[_serialPort.ReadBufferSize];
-
-                var nbBytes = _serialPort.Read(bt, 0, _serialPort.ReadBufferSize);
-                this._Buffer.AddRange(bt.Take(nbBytes));
+                this._Buffer.AddRange(ReadAvailable());
             }
             catch (Exception e)
             {
@@ -39,6 +44,25 @@ namespace Enocean.Core.Communicators
             }
 
             Parse();
+        }
+
+        /// <summary>
+        /// Reads the bytes available on the link; the serial port unless overridden.
+        /// </summary>
+        protected virtual byte[] ReadAvailable()
+        {
+            byte[] bt = new byte[_serialPort.ReadBufferSize];
+
+            var nbBytes = _serialPort.Read(bt, 0, _serialPort.ReadBufferSize);
+            return bt[..nbBytes];
+        }
+
+        /// <summary>
+        /// Writes a built frame to the link; the serial port unless overridden.
+        /// </summary>
+        protected virtual void WriteFrame(byte[] frame)
+        {
+            _serialPort.Write(frame, 0, frame.Length);
         }
 
         public bool OpenConnection()
@@ -59,7 +83,7 @@ namespace Enocean.Core.Communicators
         public void Run()
         {
             logger?.LogInformation("SerialCommunicator started");
-            while (!_StopFlag)
+            while (!StopFlag)
             {
                 // If there's messages in transmit queue
                 // send them
@@ -70,7 +94,7 @@ namespace Enocean.Core.Communicators
                     {
                         var msg = packet.Build().ToArray();
                         logger?.LogInformation($"send -> {Utils.ToHexString(msg.ToList())}");
-                        _serialPort.Write(msg, 0, msg.Length);
+                        WriteFrame(msg);
                     }
                     catch (Exception e)
                     {

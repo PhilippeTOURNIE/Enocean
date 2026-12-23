@@ -28,7 +28,7 @@ namespace Enocean.Core.Packets
         protected Dictionary<string, StateItem> m_parsed = new Dictionary<string, StateItem>();
         protected int m_repeater_count = 0;
         protected List<Data> m_profile;
-        protected EEP m_EEP = new EEP(logger);
+        protected EEP m_EEP = new EEP(EepCatalog.Default, logger);
 
         public EEP EEPObject => m_EEP;
         public RORG Rorg { get => m_rorg; set => m_rorg = value; }
@@ -171,6 +171,13 @@ namespace Enocean.Core.Packets
                 return (PARSE_RESULT.CRC_MISMATCH, buf, null);
             }
 
+            // The checksums only prove the transfer: anyone in radio range chooses the content.
+            if (IsTooShort(packet_type, data, opt_data))
+            {
+                logger?.LogError("Frame too short, rejected: packet type {PacketType}, data length {DataLength}, optional length {OptionalLength}", packet_type, data.Count, opt_data.Count);
+                return (PARSE_RESULT.TOO_SHORT, buf, null);
+            }
+
             Packet packet;
             if (packet_type == PACKET.RADIO_ERP1)
             {
@@ -198,6 +205,25 @@ namespace Enocean.Core.Packets
 
             return (PARSE_RESULT.OK, buf, packet);
         }
+
+        /// <summary>
+        /// True when building the packet would read past the end of the frame.
+        /// </summary>
+        private static bool IsTooShort(PACKET packet_type, List<byte> data, List<byte> optional) => packet_type switch
+        {
+            PACKET.RADIO_ERP1 when data.Count > 0 => (RORG)data[0] switch
+            {
+                // RORG, data, sender (4) and status: the learn bit is read in the data.
+                RORG.BS1 or RORG.BS4 => data.Count < 7,
+                // The teach-in request has 7 data bytes.
+                RORG.UTE => data.Count < 13,
+                // The status of a VLD telegram is read in the optional data.
+                RORG.VLD => optional.Count == 0,
+                _ => false
+            },
+            PACKET.RADIO_ERP1 or PACKET.RESPONSE or PACKET.EVENT => data.Count == 0,
+            _ => false
+        };
 
         public static Packet Create(PACKET packet_type, RORG rorg, int rorg_func, int rorg_type, int? direction = null, int? command = null,
             List<byte>? destination = null, List<byte>? sender = null, bool learn = false, Dictionary<string, object>? kwargs = null)
@@ -300,17 +326,26 @@ namespace Enocean.Core.Packets
             return m_parsed;
         }
 
+        /// <summary>
+        /// Selects the profile used to decode and write. An unknown profile clears the previous selection.
+        /// </summary>
+        /// <returns>False for an unknown profile.</returns>
+        /// <exception cref="InvalidDataException">EEP.xml cannot be read.</exception>
         public bool SelectEEP(int rorg_func, int rorg_type, int? direction = null, int? command = null)
         {
             m_rorg_func = rorg_func;
             m_rorg_type = rorg_type;
             var profile = EEPObject.FindProfil(BitData, m_rorg, rorg_func, rorg_type, direction, command);
-            if (profile != null)
-                m_profile = profile;
+            // An unknown profile must not keep the previous one: nothing to decode.
+            m_profile = profile ?? new List<Data>();
 
             return profile != null;
         }
 
+        /// <summary>
+        /// Decodes the packet with the given or previously selected profile; empty for an unknown profile.
+        /// </summary>
+        /// <exception cref="InvalidDataException">EEP.xml cannot be read.</exception>
         public Dictionary<string, StateItem> ParseEEP(int? rorg_func = null, int? rorg_type = null, int? direction = null, int? command = null)
         {
             if (rorg_func.HasValue && rorg_type.HasValue)
@@ -322,6 +357,11 @@ namespace Enocean.Core.Packets
             return m_parsed;
         }
 
+        /// <summary>
+        /// Writes values into the packet with the selected profile.
+        /// </summary>
+        /// <exception cref="InvalidDataException">EEP.xml cannot be read.</exception>
+        /// <exception cref="InvalidOperationException">Values are given but no profile is selected.</exception>
         public void SetEEP(Dictionary<string, object>? data)
         {
             (var _bit_data, var _bit_status) = EEPObject.SetValues(m_profile, BitData, BitStatus, data);

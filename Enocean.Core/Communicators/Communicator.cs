@@ -1,6 +1,7 @@
 ﻿using Enocean.Core.Constants;
 using Enocean.Core.Packets;
 using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
 
 namespace Enocean.Core.Communicators
 {
@@ -16,18 +17,27 @@ namespace Enocean.Core.Communicators
 
         // Declare the event.
         public event StopFlageEventHandler? StopFlagEvent;
-        protected bool _StopFlag;
+        private int _stopRequested;
         protected List<byte> _Buffer;
-        protected readonly Queue<Packet> _Transmit;
-        protected readonly Queue<Packet> _Receive;
+        protected readonly ConcurrentQueue<Packet> _Transmit;
+        protected readonly ConcurrentQueue<Packet> _Receive;
         protected readonly Action<Packet>? _Callback;
         protected List<byte>? _BaseId;
         public bool _TeachIn;
 
-        public Queue<Packet> Transmit => _Transmit;
-        public Queue<Packet> Receive => _Receive;
+        /// <summary>
+        /// Packets waiting to be sent, safe to fill and empty from several threads.
+        /// </summary>
+        public ConcurrentQueue<Packet> Transmit => _Transmit;
+        /// <summary>
+        /// Received packets when no callback is set, safe to consume while frames are parsed.
+        /// </summary>
+        public ConcurrentQueue<Packet> Receive => _Receive;
         public List<byte> Buffer { get => _Buffer; set => _Buffer = value; }
-        public bool StopFlag => _StopFlag;
+        /// <summary>
+        /// True once a stop has been requested.
+        /// </summary>
+        public bool StopFlag => Volatile.Read(ref _stopRequested) != 0;
 
         public bool TeachIn { get => _TeachIn; set => _TeachIn = value; }
 
@@ -36,8 +46,8 @@ namespace Enocean.Core.Communicators
 
             //  Create an event to stop the thread
             _Buffer = new List<byte>();
-            _Transmit = new Queue<Packet>();
-            _Receive = new Queue<Packet>();
+            _Transmit = new ConcurrentQueue<Packet>();
+            _Receive = new ConcurrentQueue<Packet>();
             // Set the callback method
             _Callback = callback;
             // Internal variable for the Base ID of the module.
@@ -50,22 +60,19 @@ namespace Enocean.Core.Communicators
         public Packet? GetFromSendQueue()
         {
             // Get message from send queue, if one exists
-            try
-            {
-                var packet = _Transmit.Dequeue();
-                logger?.LogInformation("Sending packet");
-                logger?.LogDebug(packet.ToString());
-                return packet;
-            }
-            catch
+            if (!_Transmit.TryDequeue(out var packet))
             {
                 return null;
             }
+
+            logger?.LogInformation("Sending packet");
+            logger?.LogDebug(packet.ToString());
+            return packet;
         }
 
         public bool Send(Packet packet)
         {
-            if (packet is not Packet || packet == null)
+            if (packet == null)
             {
                 logger?.LogError("Object to send must be an instance of Packet");
                 return false;
@@ -73,12 +80,23 @@ namespace Enocean.Core.Communicators
             _Transmit.Enqueue(packet);
             return true;
         }
+        /// <summary>
+        /// Requests a stop, from any thread. Only the first request raises <see cref="StopFlagEvent"/>.
+        /// </summary>
         public void Stop()
         {
-            StopFlagEvent?.Invoke(this, new EventArgs());
-            _StopFlag = true;
+            // Only the first request raises the event, whichever thread makes it.
+            if (Interlocked.Exchange(ref _stopRequested, 1) == 0)
+            {
+                StopFlagEvent?.Invoke(this, new EventArgs());
+            }
         }
 
+        /// <summary>
+        /// Consumes every complete frame of <see cref="Buffer"/>, rejected ones included, and hands each valid
+        /// packet to the callback or to <see cref="Receive"/>.
+        /// </summary>
+        /// <returns><see cref="PARSE_RESULT.INCOMPLETE"/> once no complete frame remains.</returns>
         public PARSE_RESULT Parse()
         {
             // Parses messages and puts them to receive queue
@@ -86,6 +104,9 @@ namespace Enocean.Core.Communicators
             while (true)
             {
                 var (status, buffer, packet) = Packet.ParseMsg(_Buffer);
+                // Consume the frame whatever its status, as the Python reference does: a rejected frame
+                // or a throwing callback must not make the same bytes be parsed again.
+                _Buffer = buffer;
                 // If message is incomplete -> break the loop
                 if (status == PARSE_RESULT.INCOMPLETE)
                 {
@@ -95,28 +116,32 @@ namespace Enocean.Core.Communicators
                 // If message is OK, add it to receive queue or send to the callback method
                 if (status == PARSE_RESULT.OK && packet != null)
                 {
-                    packet.Received = DateTime.Now;
-
-                    if (packet is UTETeachInPacket && _TeachIn && _BaseId != null)
-                    {
-                        var responsePacket = ((UTETeachInPacket)packet).CreateResponsePacket(_BaseId);
-                        logger?.LogInformation($"Sending response to UTE teach-in. {responsePacket.SenderToHex}");
-                        Send(responsePacket);
-                    }
-
-                    if (_Callback == null)
-                    {
-                        _Receive.Enqueue(packet);
-                    }
-                    else
-                    {
-                        _Callback(packet);
-                    }
-
-                    _Buffer = buffer;
-                    logger?.LogDebug(packet.ToString());
+                    Deliver(packet);
                 }
             }
+        }
+
+        private void Deliver(Packet packet)
+        {
+            packet.Received = DateTime.Now;
+
+            if (packet is UTETeachInPacket teachInPacket && _TeachIn && _BaseId != null)
+            {
+                var responsePacket = teachInPacket.CreateResponsePacket(_BaseId);
+                logger?.LogInformation($"Sending response to UTE teach-in. {responsePacket.SenderToHex}");
+                Send(responsePacket);
+            }
+
+            if (_Callback == null)
+            {
+                _Receive.Enqueue(packet);
+            }
+            else
+            {
+                _Callback(packet);
+            }
+
+            logger?.LogDebug(packet.ToString());
         }
 
         public List<byte>? BaseId
@@ -138,26 +163,22 @@ namespace Enocean.Core.Communicators
                 // Unfortunately, all other messages received during this time are ignored.
                 for (int i = 0; i < 10; i++)
                 {
-                    try
-                    {
-                        var packet = _Receive.Dequeue();
-                        // We're only interested in responses to the request in question.
-                        if (packet.PacketType == PACKET.RESPONSE && packet is ResponsePacket && ((ResponsePacket)packet).Response == (int)RETURN_CODE.OK && ((ResponsePacket)packet).ResponseData.Count == 4)
-                        {
-                            // Base ID is set in the response data.
-                            _BaseId = ((ResponsePacket)packet).ResponseData;
-                            // Put packet back to the Queue, so the user can also react to it if required...
-                            _Receive.Enqueue(packet);
-                            break;
-                        }
-                        // Put other packets back to the Queue.
-                        _Receive.Enqueue(packet);
-                    }
-                    catch (InvalidOperationException)
+                    if (!_Receive.TryDequeue(out var packet))
                     {
                         // Queue is empty, continue to the next iteration
                         continue;
                     }
+                    // We're only interested in responses to the request in question.
+                    if (packet.PacketType == PACKET.RESPONSE && packet is ResponsePacket && ((ResponsePacket)packet).Response == (int)RETURN_CODE.OK && ((ResponsePacket)packet).ResponseData.Count == 4)
+                    {
+                        // Base ID is set in the response data.
+                        _BaseId = ((ResponsePacket)packet).ResponseData;
+                        // Put packet back to the Queue, so the user can also react to it if required...
+                        _Receive.Enqueue(packet);
+                        break;
+                    }
+                    // Put other packets back to the Queue.
+                    _Receive.Enqueue(packet);
                     Thread.Sleep(1000); // Simulate timeout
                 }
                 // Return the current Base ID (might be null).

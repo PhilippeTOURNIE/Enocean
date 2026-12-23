@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(fx *)",
+      "Bash(git status*)", "Bash(git diff*)", "Bash(git log*)", "Bash(git show*)",
+      "Bash(git add *)", "Bash(git commit *)", "Bash(git switch *)", "Bash(git fetch*)", "Bash(git merge-base *)",
+      "Bash(gh issue view *)", "Bash(gh pr view *)",
+      "Bash(git merge origin/*)", "Bash(git merge --abort)", "Bash(git diff --name-only --diff-filter=U*)",
+      "Bash(gh auth status*)", "Bash(gh pr checks *)",
+      "Bash(dotnet list * package *)", "Bash(npm outdated *)", "Bash(npm view *)", "Bash(npm audit *)"
+    ],
+    "deny": [
+      "Read(./.env)", "Read(./.env.*)", "Read(./secrets/**)",
+      "Bash(git push --force*)", "Bash(git push -f*)", "Bash(sudo *)"
+    ]
+  },
+  "env": {
+    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "2",
+    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": "4"
+  }
+}

@@ -60,6 +60,8 @@
     {
         OK = 0x00,
         INCOMPLETE = 0x01,
+        /// <summary>Valid checksums, but too short for its packet type or RORG.</summary>
+        TOO_SHORT = 0x02,
         CRC_MISMATCH = 0x03
     }
 
