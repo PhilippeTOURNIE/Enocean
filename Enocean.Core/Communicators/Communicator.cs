@@ -18,6 +18,11 @@ namespace Enocean.Core.Communicators
         // Declare the event.
         public event StopFlageEventHandler? StopFlagEvent;
         private int _stopRequested;
+        /// <summary>
+        /// Longest wait of an idle loop: a packet enqueued straight into <see cref="Transmit"/> raises no signal.
+        /// </summary>
+        private static readonly TimeSpan IdleWait = TimeSpan.FromMilliseconds(25);
+        private readonly object _sendSignal = new();
         protected List<byte> _Buffer;
         protected readonly ConcurrentQueue<Packet> _Transmit;
         protected readonly ConcurrentQueue<Packet> _Receive;
@@ -70,6 +75,29 @@ namespace Enocean.Core.Communicators
             return packet;
         }
 
+        /// <summary>
+        /// Blocks while there is nothing to send and no stop requested, for <see cref="IdleWait"/> at most.
+        /// </summary>
+        private protected void WaitForPacket()
+        {
+            lock (_sendSignal)
+            {
+                // Read under the lock: a signal raised between these reads and the wait cannot be lost.
+                if (_Transmit.IsEmpty && !StopFlag)
+                {
+                    Monitor.Wait(_sendSignal, IdleWait);
+                }
+            }
+        }
+
+        private void SignalSender()
+        {
+            lock (_sendSignal)
+            {
+                Monitor.PulseAll(_sendSignal);
+            }
+        }
+
         public bool Send(Packet packet)
         {
             if (packet == null)
@@ -78,6 +106,7 @@ namespace Enocean.Core.Communicators
                 return false;
             }
             _Transmit.Enqueue(packet);
+            SignalSender();
             return true;
         }
         /// <summary>
@@ -88,6 +117,7 @@ namespace Enocean.Core.Communicators
             // Only the first request raises the event, whichever thread makes it.
             if (Interlocked.Exchange(ref _stopRequested, 1) == 0)
             {
+                SignalSender();
                 StopFlagEvent?.Invoke(this, new EventArgs());
             }
         }

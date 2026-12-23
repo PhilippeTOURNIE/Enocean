@@ -1,6 +1,7 @@
 ﻿using Enocean.Core.Communicators;
 using Enocean.Core.Packets;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 
 namespace Enocean.Test
 {
@@ -11,6 +12,7 @@ namespace Enocean.Test
     {
         private readonly TaskCompletionSource _firstWrite = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private byte[] _incoming = [];
+        private long _firstWriteTimestamp;
 
         public SimulatedSerialCommunicator(Action<Packet>? callback = null) : base("SIMULATED", callback)
         {
@@ -19,6 +21,11 @@ namespace Enocean.Test
         public ConcurrentQueue<byte[]> Written { get; } = new();
 
         public Task FirstWrite => _firstWrite.Task;
+
+        /// <summary>
+        /// <see cref="Stopwatch"/> timestamp of the first write, valid once <see cref="FirstWrite"/> has completed.
+        /// </summary>
+        public long FirstWriteTimestamp => Volatile.Read(ref _firstWriteTimestamp);
 
         public bool FailOnWrite { get; init; }
 
@@ -37,6 +44,7 @@ namespace Enocean.Test
                 throw new IOException("Simulated write error");
             }
 
+            Interlocked.CompareExchange(ref _firstWriteTimestamp, Stopwatch.GetTimestamp(), 0);
             Written.Enqueue(frame);
             _firstWrite.TrySetResult();
         }

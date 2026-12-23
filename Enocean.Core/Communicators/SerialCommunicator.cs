@@ -132,19 +132,22 @@ namespace Enocean.Core.Communicators
                 // If there's messages in transmit queue
                 // send them
                 var packet = GetFromSendQueue();
-                if (packet is not null)
+                if (packet is null)
                 {
-                    try
-                    {
-                        var msg = packet.Build().ToArray();
-                        logger?.LogInformation($"send -> {Utils.ToHexString(msg.ToList())}");
-                        WriteFrame(msg);
-                    }
-                    catch (Exception e)
-                    {
-                        logger?.LogError($"Message send error {e.Message}");
-                        Stop();
-                    }
+                    WaitForPacket();
+                    continue;
+                }
+
+                try
+                {
+                    var msg = packet.Build().ToArray();
+                    logger?.LogInformation($"send -> {Utils.ToHexString(msg.ToList())}");
+                    WriteFrame(msg);
+                }
+                catch (Exception e)
+                {
+                    logger?.LogError($"Message send error {e.Message}");
+                    Stop();
                 }
             }
 
