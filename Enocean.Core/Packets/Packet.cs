@@ -3,6 +3,7 @@ using Enocean.Core.Constants;
 using Enocean.Core.EEps;
 using Microsoft.Extensions.Logging;
 using System.Collections;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Enocean.Core.Packets
@@ -126,46 +127,48 @@ namespace Enocean.Core.Packets
 
         public static (PARSE_RESULT, List<byte>, Packet?) ParseMsg(List<byte> buf)
         {
-            if (!buf.Contains(0x55))
+            int start = buf.IndexOf(0x55);
+            if (start < 0)
             {
                 return (PARSE_RESULT.INCOMPLETE, new List<byte>(), null);
             }
 
-            logger?.LogInformation(Utils.ToHexString(buf));
+            // Bytes from the sync byte on; anything before it is noise.
+            int available = buf.Count - start;
 
-            buf = buf.Skip(buf.IndexOf(0x55)).ToList();
-
-            int data_len = 0;
-            int opt_len = 0;
-            try
+            // Header: sync byte, data length (2 bytes), optional length, packet type and CRC.
+            if (available < 6)
             {
-                data_len = buf[1] << 8 | buf[2];
-                opt_len = buf[3];
-            }
-            catch
-            {
-                return (PARSE_RESULT.INCOMPLETE, buf, null);
+                return (PARSE_RESULT.INCOMPLETE, buf.GetRange(start, available), null);
             }
 
-            int msg_len = 6 + data_len + opt_len + 1;
-            if (buf.Count < msg_len)
-            {
-                return (PARSE_RESULT.INCOMPLETE, buf, null);
-            }
+            // A view on the received list, not a copy: valid as long as that list is not changed.
+            ReadOnlySpan<byte> frame = CollectionsMarshal.AsSpan(buf).Slice(start);
 
-            List<byte> msg = buf.Take(msg_len).ToList();
-            buf = buf.Skip(msg_len).ToList();
-
-            var packet_type = (PACKET)msg[4];
-            List<byte> data = msg.Skip(6).Take(data_len).ToList();
-            List<byte> opt_data = msg.Skip(6 + data_len).Take(opt_len).ToList();
-
-            if (msg[5] != CRC8.Calc(msg.Skip(1).Take(4).ToArray()))
+            // Checked before waiting for the body: a stray sync byte or a corrupted length would otherwise
+            // swallow the valid frames that follow. Only this sync byte is dropped, a frame may start right after.
+            if (frame[5] != CRC8.Compute(frame.Slice(1, 4)))
             {
                 logger?.LogError("Header CRC error!");
-                return (PARSE_RESULT.CRC_MISMATCH, buf, null);
+                return (PARSE_RESULT.CRC_MISMATCH, buf.GetRange(start + 1, available - 1), null);
             }
-            if (msg[6 + data_len + opt_len] != CRC8.Calc(msg.Skip(6).Take(data_len + opt_len).ToArray()))
+
+            int data_len = frame[1] << 8 | frame[2];
+            int opt_len = frame[3];
+            int msg_len = 6 + data_len + opt_len + 1;
+            if (available < msg_len)
+            {
+                return (PARSE_RESULT.INCOMPLETE, buf.GetRange(start, available), null);
+            }
+
+            // The caller's list is left untouched: the remainder is always a new one.
+            buf = buf.GetRange(start + msg_len, available - msg_len);
+
+            var packet_type = (PACKET)frame[4];
+            List<byte> data = [.. frame.Slice(6, data_len)];
+            List<byte> opt_data = [.. frame.Slice(6 + data_len, opt_len)];
+
+            if (frame[6 + data_len + opt_len] != CRC8.Compute(frame.Slice(6, data_len + opt_len)))
             {
                 logger?.LogError("Data CRC error!");
                 return (PARSE_RESULT.CRC_MISMATCH, buf, null);
@@ -207,14 +210,14 @@ namespace Enocean.Core.Packets
         }
 
         /// <summary>
-        /// True when building the packet would read past the end of the frame.
+        /// True when building the packet would read past the end of the frame, or take other bytes for the sender.
         /// </summary>
         private static bool IsTooShort(PACKET packet_type, List<byte> data, List<byte> optional) => packet_type switch
         {
             PACKET.RADIO_ERP1 when data.Count > 0 => (RORG)data[0] switch
             {
-                // RORG, data, sender (4) and status: the learn bit is read in the data.
-                RORG.BS1 or RORG.BS4 => data.Count < 7,
+                // RORG, data, sender (4) and status: the learn bit of 1BS and 4BS is read in the data.
+                RORG.RPS or RORG.BS1 or RORG.BS4 => data.Count < 7,
                 // The teach-in request has 7 data bytes.
                 RORG.UTE => data.Count < 13,
                 // The status of a VLD telegram is read in the optional data.
@@ -371,7 +374,7 @@ namespace Enocean.Core.Packets
 
         public List<byte> Build()
         {
-            byte data_length = (byte)m_data.Count;
+            int data_length = m_data.Count;
             List<byte> ords = new List<byte> { 0x55, (byte)(data_length >> 8 & 0xFF), (byte)(data_length & 0xFF), (byte)m_optional.Count, (byte)m_packet_type };
             ords.Add(CRC8.Calc(ords.Skip(1).Take(4).ToArray()));
             ords.AddRange(m_data);

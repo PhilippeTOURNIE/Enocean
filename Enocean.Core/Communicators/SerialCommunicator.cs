@@ -9,6 +9,21 @@ namespace Enocean.Core.Communicators
         string _port = string.Empty;
         SerialPort _serialPort;
 
+        /// <summary>
+        /// Longest silence between two bytes of a frame (ESP3 specification V1.24, section 1.6.4).
+        /// </summary>
+        internal static readonly TimeSpan InterByteTimeout = TimeSpan.FromMilliseconds(100);
+
+        /// <summary>
+        /// Clock measuring the silences of the link, replaced in tests.
+        /// </summary>
+        internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
+        /// <summary>
+        /// When the last parsing ended, leaving at most one incomplete frame in the buffer.
+        /// </summary>
+        private long? _incompleteSince;
+
         public SerialCommunicator(string port = "/dev/ttyAMA0", Action<Packet>? callback = null, ILogger? logger = null) : base(callback)
         {
             // Initialize serial port
@@ -31,10 +46,14 @@ namespace Enocean.Core.Communicators
         /// </summary>
         protected void HandleDataReceived()
         {
+            byte[] received = [];
             // Read chars from serial port as hex numbers
             try
             {
-                this._Buffer.AddRange(ReadAvailable());
+                received = ReadAvailable();
+                // After the read, which waits when nothing is available: that wait is silence too.
+                DiscardFrameCutBySilence();
+                this._Buffer.AddRange(received);
             }
             catch (Exception e)
             {
@@ -43,7 +62,32 @@ namespace Enocean.Core.Communicators
                 Stop();
             }
 
+            // Unknown while parsing: if the callback throws, complete frames may remain and must not be discarded.
+            _incompleteSince = null;
+            // Here and not while parsing: the same bytes may be parsed many times.
+            if (received.Length > 0 && logger?.IsEnabled(LogLevel.Information) == true)
+            {
+                logger.LogInformation(Utils.ToHexString(received.ToList()));
+            }
+
             Parse();
+            // Taken after the callbacks: their duration is not silence.
+            _incompleteSince = TimeProvider.GetTimestamp();
+        }
+
+        private void DiscardFrameCutBySilence()
+        {
+            if (_Buffer.Count == 0 || _incompleteSince is not { } since)
+            {
+                return;
+            }
+
+            var silence = TimeProvider.GetElapsedTime(since);
+            if (silence > InterByteTimeout)
+            {
+                logger?.LogWarning("Incomplete frame discarded: {ByteCount} bytes, then {Silence} ms of silence", _Buffer.Count, (long)silence.TotalMilliseconds);
+                _Buffer.Clear();
+            }
         }
 
         /// <summary>

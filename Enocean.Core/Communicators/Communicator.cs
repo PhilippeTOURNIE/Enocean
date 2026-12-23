@@ -104,7 +104,7 @@ namespace Enocean.Core.Communicators
             while (true)
             {
                 var (status, buffer, packet) = Packet.ParseMsg(_Buffer);
-                // Consume the frame whatever its status, as the Python reference does: a rejected frame
+                // Keep only the remainder whatever the status, as the Python reference does: a rejected frame
                 // or a throwing callback must not make the same bytes be parsed again.
                 _Buffer = buffer;
                 // If message is incomplete -> break the loop
@@ -155,6 +155,10 @@ namespace Enocean.Core.Communicators
                     return _BaseId;
                 }
 
+                // A response does not name its request: one received before the request cannot be its answer.
+                // By reference: two packets with the same bytes are equal.
+                var receivedBefore = new HashSet<Packet>(_Receive, ReferenceEqualityComparer.Instance);
+
                 // Send COMMON_COMMAND 0x08, CO_RD_IDBASE request to the module
                 Send(new Packet(PACKET.COMMON_COMMAND, new List<byte> { 0x08 }));
 
@@ -169,7 +173,7 @@ namespace Enocean.Core.Communicators
                         continue;
                     }
                     // We're only interested in responses to the request in question.
-                    if (packet.PacketType == PACKET.RESPONSE && packet is ResponsePacket && ((ResponsePacket)packet).Response == (int)RETURN_CODE.OK && ((ResponsePacket)packet).ResponseData.Count == 4)
+                    if (packet.PacketType == PACKET.RESPONSE && packet is ResponsePacket && ((ResponsePacket)packet).Response == (int)RETURN_CODE.OK && ((ResponsePacket)packet).ResponseData.Count == 4 && !receivedBefore.Contains(packet))
                     {
                         // Base ID is set in the response data.
                         _BaseId = ((ResponsePacket)packet).ResponseData;

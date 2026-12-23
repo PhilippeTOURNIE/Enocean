@@ -25,7 +25,11 @@
                                             0xae, 0xa9, 0xa0, 0xa7, 0xb2, 0xb5, 0xbc, 0xbb, 0x96, 0x91, 0x98, 0x9f, 0x8a, 0x8D, 0x84, 0x83,
                                             0xde, 0xd9, 0xd0, 0xd7, 0xc2, 0xc5, 0xcc, 0xcb, 0xe6, 0xe1, 0xe8, 0xef, 0xfa, 0xfd, 0xf4, 0xf3
                                           };
-        public static byte Calc(byte[] msg)
+        // Reading msg.Length keeps the NullReferenceException: a null array would become an empty span.
+        public static byte Calc(byte[] msg) => Compute(msg.AsSpan(0, msg.Length));
+
+        // Not an overload of Calc: a collection expression would bind to the span one.
+        internal static byte Compute(ReadOnlySpan<byte> msg)
         {
             byte checksum = 0;
             foreach (byte b in msg)
