@@ -1,0 +1,32 @@
+name: build
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Installe le SDK .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+        env:
+          # Dossier vide : les SDK préinstallés sur le runner sont ignorés.
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+
+      - name: Vérifie la version du SDK
+        run: |
+          version="$(dotnet --version)"
+          echo "SDK $version"
+          [[ "$version" == 10.* ]]
+
+      - name: AC24 - restaure et construit enocean.api.sln sous Linux
+        run: |
+          dotnet restore enocean.api.sln
+          dotnet build enocean.api.sln --no-restore

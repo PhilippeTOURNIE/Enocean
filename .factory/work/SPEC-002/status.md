@@ -1,4 +1,4 @@
-- [ ] T1 — Construire la solution sous Linux dans GitHub Actions
+- [x] T1 — Construire la solution sous Linux dans GitHub Actions
 - [ ] T2 — M8 : écrire les chemins de projet à la casse exacte
 - [ ] T3 — M1 : attendre un paquet sans occuper le processeur
 - [ ] T4 — M3 : demander le Base ID sans bloquer, avec ou sans callback
