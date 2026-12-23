@@ -132,7 +132,11 @@ namespace Enocean.Core.Packets
                 return (PARSE_RESULT.INCOMPLETE, new List<byte>(), null);
             }
 
-            logger?.LogInformation(Utils.ToHexString(buf));
+            // The dump grows with the buffer: not built when nobody reads it.
+            if (logger?.IsEnabled(LogLevel.Information) == true)
+            {
+                logger?.LogInformation(Utils.ToHexString(buf));
+            }
 
             // Bytes from the sync byte on; anything before it is noise.
             int available = buf.Count - start;
