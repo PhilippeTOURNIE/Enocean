@@ -126,35 +126,38 @@ namespace Enocean.Core.Packets
 
         public static (PARSE_RESULT, List<byte>, Packet?) ParseMsg(List<byte> buf)
         {
-            if (!buf.Contains(0x55))
+            int start = buf.IndexOf(0x55);
+            if (start < 0)
             {
                 return (PARSE_RESULT.INCOMPLETE, new List<byte>(), null);
             }
 
             logger?.LogInformation(Utils.ToHexString(buf));
 
-            buf = buf.Skip(buf.IndexOf(0x55)).ToList();
+            // Bytes from the sync byte on; anything before it is noise.
+            int available = buf.Count - start;
 
             int data_len = 0;
             int opt_len = 0;
             try
             {
-                data_len = buf[1] << 8 | buf[2];
-                opt_len = buf[3];
+                data_len = buf[start + 1] << 8 | buf[start + 2];
+                opt_len = buf[start + 3];
             }
             catch
             {
-                return (PARSE_RESULT.INCOMPLETE, buf, null);
+                return (PARSE_RESULT.INCOMPLETE, buf.GetRange(start, available), null);
             }
 
             int msg_len = 6 + data_len + opt_len + 1;
-            if (buf.Count < msg_len)
+            if (available < msg_len)
             {
-                return (PARSE_RESULT.INCOMPLETE, buf, null);
+                return (PARSE_RESULT.INCOMPLETE, buf.GetRange(start, available), null);
             }
 
-            List<byte> msg = buf.Take(msg_len).ToList();
-            buf = buf.Skip(msg_len).ToList();
+            List<byte> msg = buf.GetRange(start, msg_len);
+            // The caller's list is left untouched: the remainder is always a new one.
+            buf = buf.GetRange(start + msg_len, available - msg_len);
 
             var packet_type = (PACKET)msg[4];
             List<byte> data = msg.Skip(6).Take(data_len).ToList();
