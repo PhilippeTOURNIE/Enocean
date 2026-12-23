@@ -13,6 +13,7 @@ namespace Enocean.Test
         [DataRow("Enocean.Core/Enocean.Core.csproj")]
         [DataRow("Enocean.Console/Enocean.Console.csproj")]
         [DataRow("Enocean.Test/Enocean.Test.csproj")]
+        [DataRow("tests/Enocean.Benchmarks/Enocean.Benchmarks.csproj")]
         public void AC11_Project_TargetsNet10(string project)
         {
             var path = Path.Combine(SolutionDirectory(), project);
@@ -42,7 +43,7 @@ namespace Enocean.Test
             Assert.IsFalse(report.RootElement.TryGetProperty("problems", out _), output);
 
             var projects = report.RootElement.GetProperty("projects").EnumerateArray().ToList();
-            Assert.AreEqual(3, projects.Count, output);
+            Assert.AreEqual(4, projects.Count, output);
             // Only projects with a vulnerable package carry a "frameworks" property.
             Assert.IsFalse(projects.Any(p => p.TryGetProperty("frameworks", out _)), output);
         }
