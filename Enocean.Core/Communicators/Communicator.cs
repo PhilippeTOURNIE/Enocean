@@ -61,9 +61,15 @@ namespace Enocean.Core.Communicators
         /// </summary>
         public bool StopFlag => Volatile.Read(ref _stopRequested) != 0;
 
+        /// <summary>
+        /// Whether a UTE teach-in query is answered, once the Base ID is known. Active by default without a
+        /// callback; with a callback, inactive until set to true.
+        /// </summary>
         public bool TeachIn { get => _TeachIn; set => _TeachIn = value; }
 
-        public Communicator(Action<Packet>? callback = null, bool teachIn = true)
+        /// <param name="callback">Receives each packet; without it they are queued in <see cref="Receive"/>.</param>
+        /// <param name="teachIn">Initial value of <see cref="TeachIn"/>; null for its default.</param>
+        public Communicator(Action<Packet>? callback = null, bool? teachIn = null)
         {
 
             //  Create an event to stop the thread
@@ -74,9 +80,10 @@ namespace Enocean.Core.Communicators
             _Callback = callback;
             // Internal variable for the Base ID of the module.
             _BaseId = null;
-            //  Should new messages be learned automatically? Defaults to True.
+            //  Should new messages be learned automatically? A teach-in response pairs a device: with a
+            //  callback, the caller has to ask for it.
             // TODO: Not sure if we should use CO_WR_LEARNMODE??
-            _TeachIn = teachIn;
+            _TeachIn = teachIn ?? callback is null;
         }
 
         public Packet? GetFromSendQueue()

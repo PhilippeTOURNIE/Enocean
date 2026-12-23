@@ -17,3 +17,7 @@
 ## M3 — fin de la demande à 10 s ou à l'arrêt (AC19, AC20, AC21)
 - Rouge (avant correction, horloge simulée) : 8 cas échouent parce que la demande ne se termine pas : `AC19_UC9_E1_…`, `AC19_UC9_E2_…`, `UC9_E2_…` (3 et 5 octets), `AC20_UC9_E3_…`, `UC9_E3_…`, `UC9_E4_…` et `AC21_UC9_A3_…`.
 - Vert (après correction) : `BaseIdRequestTest`, `InterByteTimeoutTest` et `ReceptionLogTest` 33/33 ; `fx run test` 279/279, sans seuil relevé.
+
+## R5 — apprentissage UTE avec un callback sur activation explicite (AC25, AC26)
+- Rouge (avant correction) : `AC25_UC10_E1_…` échoue, 1 réponse mise en file d'envoi au lieu de 0 ; `AC26_UC10_…` (2 cas) et `UC10_E2_…` réussis (non-régression).
+- Vert (après correction) : `TeachInTest`, `ShortFrameTest` et `ReferenceBehaviourTest` 24/24 ; `fx run test` 283/283 ; lint et format-check réussis.

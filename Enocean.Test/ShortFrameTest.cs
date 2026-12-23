@@ -55,7 +55,7 @@ namespace Enocean.Test
                     {
                         // Arrange
                         var received = new List<Packet>();
-                        var com = new CommunicatorForTest(received.Add) { BaseId = [0xDE, 0xAD, 0xBE, 0xEF] };
+                        var com = new CommunicatorForTest(received.Add) { BaseId = [0xDE, 0xAD, 0xBE, 0xEF], TeachIn = true };
                         com.Buffer.AddRange(Frame(type, Payload(first, length), IntactOptional[..optionalLength]));
                         com.Buffer.AddRange(Frame(PACKET.RADIO_ERP1, IntactData, IntactOptional));
                         var frame = $"type {type}, first byte {first:X2}, data {length}, optional {optionalLength}";

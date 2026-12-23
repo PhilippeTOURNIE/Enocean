@@ -7,3 +7,9 @@ Convert to c#  https://github.com/kipe/enocean
 - Une trame complète dont la somme de contrôle est invalide est rejetée, la réception continue avec les suivantes.
 - Un champ absent d'une trame tronquée est absent du résultat du décodage : lire les valeurs avec `TryGetValue`.
 - `Communicator.Transmit` et `Communicator.Receive` sont des `ConcurrentQueue<Packet>`. `Stop()` peut être appelé avant ou pendant `Run()`.
+
+## Base ID et apprentissage
+- `await communicator.RequestBaseIdAsync()` rend les 4 octets du Base ID, en interrogeant le module s'il n'est pas encore connu ; la commande est envoyée par `Run()`. Sans réponse valide en 10 s, ou à l'arrêt, le résultat est `null`, sans exception.
+- Lire `communicator.BaseId` n'envoie aucune demande : la valeur est `null` tant que le Base ID est inconnu.
+- Ne pas attendre le résultat de `RequestBaseIdAsync()` dans le callback : celui-ci s'exécute pendant la réception.
+- La réponse à une demande d'apprentissage UTE exige un Base ID connu. Sans callback, l'apprentissage est actif par défaut ; avec un callback, fixer `TeachIn = true` pour répondre.

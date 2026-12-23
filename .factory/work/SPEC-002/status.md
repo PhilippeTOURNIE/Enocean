@@ -3,4 +3,4 @@
 - [x] T3 — M1 : attendre un paquet sans occuper le processeur
 - [x] T4 — M3 : demander le Base ID sans bloquer, avec ou sans callback
 - [x] T5 — M3 : terminer la demande sans Base ID à 10 s ou à l'arrêt
-- [ ] T6 — R5 : répondre à un apprentissage UTE avec un callback sur activation explicite
+- [x] T6 — R5 : répondre à un apprentissage UTE avec un callback sur activation explicite
