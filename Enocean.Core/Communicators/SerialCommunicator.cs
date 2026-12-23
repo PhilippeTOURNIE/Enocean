@@ -46,10 +46,11 @@ namespace Enocean.Core.Communicators
         /// </summary>
         protected void HandleDataReceived()
         {
+            byte[] received = [];
             // Read chars from serial port as hex numbers
             try
             {
-                var received = ReadAvailable();
+                received = ReadAvailable();
                 // After the read, which waits when nothing is available: that wait is silence too.
                 DiscardFrameCutBySilence();
                 this._Buffer.AddRange(received);
@@ -63,6 +64,12 @@ namespace Enocean.Core.Communicators
 
             // Unknown while parsing: if the callback throws, complete frames may remain and must not be discarded.
             _incompleteSince = null;
+            // Here and not while parsing: the same bytes may be parsed many times.
+            if (received.Length > 0 && logger?.IsEnabled(LogLevel.Information) == true)
+            {
+                logger.LogInformation(Utils.ToHexString(received.ToList()));
+            }
+
             Parse();
             // Taken after the callbacks: their duration is not silence.
             _incompleteSince = TimeProvider.GetTimestamp();

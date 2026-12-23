@@ -7,7 +7,8 @@ namespace Enocean.Test
 {
     /// <summary>
     /// Freezes the log of the frame splitting. The logger of <see cref="Packet"/> is static: the class runs alone
-    /// and puts the previous logger back. The steps after a wrong header CRC were changed on purpose by BUG-202612231624.
+    /// and puts the previous logger back. Changed on purpose by BUG-202612231624: the steps after a wrong header CRC,
+    /// and the received bytes, no longer written here (see <see cref="ReceptionLogTest"/>).
     /// </summary>
     [TestClass]
     [TestCategory("PERF-202612231506")]
@@ -45,7 +46,7 @@ namespace Enocean.Test
         }
 
         [TestMethod, TestCategory("AC13")]
-        public void ParseMsg_ValidFrameAfterNoise_WritesTheWholeBufferInHexadecimal()
+        public void ParseMsg_ValidFrameAfterNoise_WritesNothing()
         {
             // Arrange
             byte[] buffer = [.. Esp3.Noise, .. Esp3.RadioFrame(), 0x11, 0x22];
@@ -54,7 +55,7 @@ namespace Enocean.Test
             Packet.ParseMsg(buffer.ToList());
 
             // Assert
-            AssertLog(Dump(buffer));
+            Assert.IsEmpty(_log.Entries);
         }
 
         [TestMethod, TestCategory("AC13")]
@@ -62,7 +63,7 @@ namespace Enocean.Test
         [DataRow(3)]
         [DataRow(4)]
         [DataRow(23)]
-        public void ParseMsg_IncompleteFrame_WritesTheHexadecimalDumpOnly(int received)
+        public void ParseMsg_IncompleteFrame_WritesNothing(int received)
         {
             // Arrange
             byte[] buffer = [.. Esp3.Noise, .. Esp3.RadioFrame()[..received]];
@@ -71,14 +72,14 @@ namespace Enocean.Test
             Packet.ParseMsg(buffer.ToList());
 
             // Assert
-            AssertLog(Dump(buffer));
+            Assert.IsEmpty(_log.Entries);
         }
 
         [TestMethod, TestCategory("AC13")]
         [DataRow(new int[] { 5 }, HeaderError, DisplayName = "header CRC")]
         [DataRow(new int[] { 23 }, DataError, DisplayName = "data CRC")]
         [DataRow(new int[] { 5, 23 }, HeaderError, DisplayName = "both, header first")]
-        public void ParseMsg_CrcError_WritesTheDumpThenOneError(int[] corrupted, string message)
+        public void ParseMsg_CrcError_WritesOneError(int[] corrupted, string message)
         {
             // Arrange
             byte[] buffer = [.. Esp3.Noise, .. corrupted.Aggregate(Esp3.RadioFrame(), Esp3.Corrupt)];
@@ -87,14 +88,14 @@ namespace Enocean.Test
             Packet.ParseMsg(buffer.ToList());
 
             // Assert
-            AssertLog(Dump(buffer), (LogLevel.Error, message));
+            AssertLog((LogLevel.Error, message));
         }
 
         [TestMethod, TestCategory("AC13")]
         [DataRow(PACKET.RESPONSE, 0, 7, DisplayName = "empty response")]
         [DataRow(PACKET.EVENT, 0, 0, DisplayName = "empty event")]
         [DataRow(PACKET.RADIO_ERP1, 6, 7, DisplayName = "short radio frame")]
-        public void ParseMsg_TooShortFrame_WritesTheDumpThenTheStructuredError(PACKET type, int length, int optionalLength)
+        public void ParseMsg_TooShortFrame_WritesTheStructuredError(PACKET type, int length, int optionalLength)
         {
             // Arrange
             var buffer = Esp3.Frame(type, Esp3.Payload(0xA5, length), Esp3.RadioOptional[..optionalLength]);
@@ -103,7 +104,7 @@ namespace Enocean.Test
             Packet.ParseMsg(buffer.ToList());
 
             // Assert
-            AssertLog(Dump(buffer), (LogLevel.Error,
+            AssertLog((LogLevel.Error,
                 $"Frame too short, rejected: packet type {type}, data length {length}, optional length {optionalLength}"));
             CollectionAssert.AreEqual(
                 new[]
@@ -114,7 +115,7 @@ namespace Enocean.Test
                     KeyValuePair.Create("{OriginalFormat}",
                         (object?)"Frame too short, rejected: packet type {PacketType}, data length {DataLength}, optional length {OptionalLength}")
                 },
-                _log.States[1]);
+                _log.States[0]);
         }
 
         [TestMethod, TestCategory("AC13")]
@@ -127,24 +128,21 @@ namespace Enocean.Test
             Packet.ParseMsg(buffer.ToList());
 
             // Assert
-            AssertLog(Dump(buffer), (LogLevel.Error, DataError));
+            AssertLog((LogLevel.Error, DataError));
         }
 
         [TestMethod, TestCategory("AC13")]
-        public void Parse_SeveralFrames_WritesOneDumpOfTheRemainingBufferPerAttempt()
+        public void Parse_SeveralFrames_WritesOneErrorPerRejectedAttempt()
         {
-            // Arrange: each step of the splitting starts at one of these parts, or after a rejected sync byte.
-            var wrongHeader = Esp3.Corrupt(Esp3.RadioFrame(), 5);
-            var secondSync = Array.LastIndexOf(wrongHeader, (byte)0x55);
+            // Arrange: the frame with a wrong header holds a second sync byte, hence two header errors.
             byte[][] parts =
             [
                 [.. Esp3.Noise, .. Esp3.RadioFrame()],
-                [.. Esp3.Noise, .. wrongHeader],
+                [.. Esp3.Noise, .. Esp3.Corrupt(Esp3.RadioFrame(), 5)],
                 Esp3.Frame(PACKET.COMMON_COMMAND, [0x08]),
                 Esp3.Corrupt(Esp3.RadioFrame(), 23),
                 [.. Esp3.Noise, .. Esp3.RadioFrame()[..12]]
             ];
-            string Remaining(int step) => Esp3.Hex(parts.Skip(step).SelectMany(part => part));
             var com = new CommunicatorForTest(_ => { });
             com.Buffer.AddRange(parts.SelectMany(part => part));
 
@@ -153,19 +151,13 @@ namespace Enocean.Test
 
             // Assert
             AssertLog(
-                (LogLevel.Information, Remaining(0)),
-                (LogLevel.Information, Remaining(1)),
                 (LogLevel.Error, HeaderError),
-                (LogLevel.Information, $"{Esp3.Hex(wrongHeader[1..])}:{Remaining(2)}"),
                 (LogLevel.Error, HeaderError),
-                (LogLevel.Information, $"{Esp3.Hex(wrongHeader[(secondSync + 1)..])}:{Remaining(2)}"),
-                (LogLevel.Information, Remaining(3)),
-                (LogLevel.Error, DataError),
-                (LogLevel.Information, Remaining(4)));
+                (LogLevel.Error, DataError));
         }
 
         [TestMethod, TestCategory("AC13")]
-        public void Parse_NoiseAfterTheLastFrame_WritesNoDumpForIt()
+        public void Parse_NoiseAfterTheLastFrame_WritesNothing()
         {
             // Arrange
             byte[] buffer = [.. Esp3.RadioFrame(), .. Esp3.Noise];
@@ -176,7 +168,7 @@ namespace Enocean.Test
             com.Parse();
 
             // Assert
-            AssertLog(Dump(buffer));
+            Assert.IsEmpty(_log.Entries);
         }
 
         [TestMethod, TestCategory("AC13")]
@@ -195,21 +187,19 @@ namespace Enocean.Test
         }
 
         [TestMethod, TestCategory("AC13")]
-        public void ParseMsg_LoggerFromInformationLevel_ReceivesTheDump()
+        public void ParseMsg_LoggerFromInformationLevel_ReceivesOnlyTheErrors()
         {
             // Arrange
             var log = new RecordingLogger(LogLevel.Information);
             Packet.SetLogger(log);
-            var buffer = Esp3.RadioFrame();
 
             // Act
-            Packet.ParseMsg(buffer.ToList());
+            Packet.ParseMsg([.. Esp3.RadioFrame()]);
+            Packet.ParseMsg([.. Esp3.Corrupt(Esp3.RadioFrame(), 23)]);
 
             // Assert
-            CollectionAssert.AreEqual(new[] { Dump(buffer) }, log.Entries);
+            CollectionAssert.AreEqual(new[] { (LogLevel.Error, DataError) }, log.Entries);
         }
-
-        private static (LogLevel, string) Dump(byte[] buffer) => (LogLevel.Information, Esp3.Hex(buffer));
 
         private void AssertLog(params (LogLevel, string)[] expected) =>
             CollectionAssert.AreEqual(expected, _log.Entries, string.Join(" / ", _log.Entries));
