@@ -22,11 +22,11 @@ namespace Enocean.Test
             // Arrange
             var received = new List<Packet>();
             var link = new TimedLink(received.Add);
-            link.Receive(incomplete);
+            link.Feed(incomplete);
 
             // Act
             link.Clock.Advance(JustOver);
-            link.Receive(Esp3.RadioFrame());
+            link.Feed(Esp3.RadioFrame());
 
             // Assert
             Assert.HasCount(1, received, name);
@@ -46,7 +46,7 @@ namespace Enocean.Test
             foreach (var value in Esp3.RadioFrame())
             {
                 link.Clock.Advance(SerialCommunicator.InterByteTimeout);
-                link.Receive([value]);
+                link.Feed([value]);
             }
 
             // Assert
@@ -68,8 +68,8 @@ namespace Enocean.Test
             var frame = Esp3.RadioFrame();
 
             // Act
-            link.Receive([.. frame, .. frame[..10]]);
-            link.Receive(frame[10..]);
+            link.Feed([.. frame, .. frame[..10]]);
+            link.Feed(frame[10..]);
 
             // Assert
             Assert.HasCount(2, received);
@@ -84,10 +84,10 @@ namespace Enocean.Test
             // Arrange
             var received = new List<Packet>();
             var link = new TimedLink(received.Add);
-            link.Receive(Esp3.RadioFrame()[..10]);
+            link.Feed(Esp3.RadioFrame()[..10]);
 
             // Act
-            link.Receive(Esp3.RadioFrame(), readDuration: JustOver);
+            link.Feed(Esp3.RadioFrame(), readDuration: JustOver);
 
             // Assert
             Assert.HasCount(1, received);
@@ -102,9 +102,9 @@ namespace Enocean.Test
             var link = new TimedLink(received.Add);
 
             // Act
-            link.Receive(Esp3.RadioFrame());
+            link.Feed(Esp3.RadioFrame());
             link.Clock.Advance(JustOver);
-            link.Receive(Esp3.RadioFrame());
+            link.Feed(Esp3.RadioFrame());
 
             // Assert
             Assert.HasCount(2, received);
@@ -125,12 +125,12 @@ namespace Enocean.Test
                 }
             });
             var frame = Esp3.RadioFrame();
-            link.Receive(Esp3.Noise);
-            Assert.ThrowsExactly<InvalidOperationException>(() => link.Receive([.. frame, .. frame]));
+            link.Feed(Esp3.Noise);
+            Assert.ThrowsExactly<InvalidOperationException>(() => link.Feed([.. frame, .. frame]));
 
             // Act
             link.Clock.Advance(JustOver);
-            link.Receive(frame);
+            link.Feed(frame);
 
             // Assert
             Assert.HasCount(3, received);
@@ -143,7 +143,7 @@ namespace Enocean.Test
             // Arrange
             var link = new TimedLink(_ => { });
             var incomplete = Esp3.RadioFrame()[..10];
-            link.Receive(incomplete);
+            link.Feed(incomplete);
 
             // Act
             link.Clock.Advance(JustOver);
@@ -182,7 +182,7 @@ namespace Enocean.Test
 
             public List<string> Warnings => _log.Messages;
 
-            public void Receive(byte[] bytes, TimeSpan readDuration = default)
+            public void Feed(byte[] bytes, TimeSpan readDuration = default)
             {
                 _read = () =>
                 {
