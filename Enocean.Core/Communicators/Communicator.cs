@@ -22,12 +22,24 @@ namespace Enocean.Core.Communicators
         /// Longest wait of an idle loop: a packet enqueued straight into <see cref="Transmit"/> raises no signal.
         /// </summary>
         private static readonly TimeSpan IdleWait = TimeSpan.FromMilliseconds(25);
+        /// <summary>
+        /// Longest wait for the response to a Base ID request.
+        /// </summary>
+        internal static readonly TimeSpan BaseIdTimeout = TimeSpan.FromSeconds(10);
+        /// <summary>
+        /// Clock measuring the silences of the link and the delay of a Base ID request, replaced in tests.
+        /// </summary>
+        internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
         private readonly object _sendSignal = new();
         private readonly object _baseIdLock = new();
         /// <summary>
         /// The Base ID request waiting for its response, shared by every caller; guarded by <see cref="_baseIdLock"/>.
         /// </summary>
         private TaskCompletionSource<List<byte>?>? _baseIdRequest;
+        /// <summary>
+        /// Ends the pending request after <see cref="BaseIdTimeout"/>; guarded by <see cref="_baseIdLock"/>.
+        /// </summary>
+        private ITimer? _baseIdTimer;
         protected List<byte> _Buffer;
         protected readonly ConcurrentQueue<Packet> _Transmit;
         protected readonly ConcurrentQueue<Packet> _Receive;
@@ -123,6 +135,7 @@ namespace Enocean.Core.Communicators
             if (Interlocked.Exchange(ref _stopRequested, 1) == 0)
             {
                 SignalSender();
+                EndBaseIdRequest(null);
                 StopFlagEvent?.Invoke(this, new EventArgs());
             }
         }
@@ -186,25 +199,37 @@ namespace Enocean.Core.Communicators
         /// </summary>
         private void CompleteBaseIdRequest(Packet packet)
         {
-            if (packet is not ResponsePacket { Response: (int)RETURN_CODE.OK, ResponseData.Count: 4 } response)
+            if (packet is ResponsePacket { Response: (int)RETURN_CODE.OK, ResponseData.Count: 4 } response)
             {
-                return;
+                EndBaseIdRequest(response.ResponseData);
             }
+        }
 
+        /// <summary>
+        /// Ends the pending request, if any, with this Base ID or without one. Response, delay and stop may race:
+        /// only the first one finds the request. <paramref name="expected"/> keeps a late timer off a newer request.
+        /// </summary>
+        private void EndBaseIdRequest(List<byte>? baseId, object? expected = null)
+        {
             TaskCompletionSource<List<byte>?> request;
             lock (_baseIdLock)
             {
-                if (_baseIdRequest is null)
+                if (_baseIdRequest is null || (expected != null && expected != _baseIdRequest))
                 {
                     return;
                 }
 
                 request = _baseIdRequest;
                 _baseIdRequest = null;
-                _BaseId = response.ResponseData;
+                _baseIdTimer?.Dispose();
+                _baseIdTimer = null;
+                if (baseId != null)
+                {
+                    _BaseId = baseId;
+                }
             }
 
-            request.SetResult(response.ResponseData);
+            request.SetResult(baseId);
         }
 
         /// <summary>
@@ -213,6 +238,7 @@ namespace Enocean.Core.Communicators
         /// <see cref="Receive"/>. Calls made while a request is pending share it. Do not wait for the result
         /// inside the callback: it runs while receiving.
         /// </summary>
+        /// <returns>The 4 bytes of the Base ID; null without a valid response within 10 s of the request, or on stop.</returns>
         public Task<List<byte>?> RequestBaseIdAsync()
         {
             TaskCompletionSource<List<byte>?> request;
@@ -230,10 +256,18 @@ namespace Enocean.Core.Communicators
 
                 // Asynchronous continuations: the caller's code must not run on the receiving thread.
                 request = _baseIdRequest = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                _baseIdTimer = TimeProvider.CreateTimer(
+                    pending => EndBaseIdRequest(null, pending), request, BaseIdTimeout, Timeout.InfiniteTimeSpan);
             }
 
             // COMMON_COMMAND 0x08: CO_RD_IDBASE.
             Send(new Packet(PACKET.COMMON_COMMAND, [0x08]));
+            // Read after the request is registered: either Stop() sees the request or this sees the stop.
+            if (StopFlag)
+            {
+                EndBaseIdRequest(null, request);
+            }
+
             return request.Task;
         }
 

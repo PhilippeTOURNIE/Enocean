@@ -15,11 +15,6 @@ namespace Enocean.Core.Communicators
         internal static readonly TimeSpan InterByteTimeout = TimeSpan.FromMilliseconds(100);
 
         /// <summary>
-        /// Clock measuring the silences of the link, replaced in tests.
-        /// </summary>
-        internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
-
-        /// <summary>
         /// When the last parsing ended, leaving at most one incomplete frame in the buffer.
         /// </summary>
         private long? _incompleteSince;

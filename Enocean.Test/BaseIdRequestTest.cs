@@ -1,6 +1,7 @@
 ﻿using Enocean.Core.Communicators;
 using Enocean.Core.Constants;
 using Enocean.Core.Packets;
+using Microsoft.Extensions.Time.Testing;
 using System.Diagnostics;
 
 namespace Enocean.Test
@@ -180,6 +181,149 @@ namespace Enocean.Test
 
             // Assert
             CollectionAssert.AreEqual(ModuleBaseId, await request.WaitAsync(TimeSpan.FromSeconds(1)));
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("AC19"), TestCategory("UC9-E1")]
+        public async Task AC19_UC9_E1_RequestBaseIdAsync_SilentModule_EndsWithoutBaseIdAtTenSeconds()
+        {
+            // Arrange
+            var clock = new FakeTimeProvider();
+            var com = new CommunicatorForTest { TimeProvider = clock };
+            var request = com.RequestBaseIdAsync();
+
+            // Act
+            clock.Advance(TimeSpan.FromSeconds(10) - TimeSpan.FromMilliseconds(1));
+            var pendingJustBefore = !request.IsCompleted;
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+
+            // Assert
+            Assert.IsTrue(pendingJustBefore);
+            Assert.IsNull(await request.WaitAsync(TimeSpan.FromSeconds(1)));
+            Assert.IsNull(com.BaseId);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("AC19"), TestCategory("UC9-E2")]
+        public async Task AC19_UC9_E2_RequestBaseIdAsync_ErrorResponse_EndsWithoutBaseIdAtTenSeconds()
+        {
+            await AssertIgnoredResponse((byte)RETURN_CODE.ERROR, []);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("UC9-E2")]
+        [DataRow(new byte[] { 0xFF, 0x87, 0xCA }, DisplayName = "3 bytes")]
+        [DataRow(new byte[] { 0xFF, 0x87, 0xCA, 0x00, 0x01 }, DisplayName = "5 bytes")]
+        public async Task UC9_E2_RequestBaseIdAsync_SuccessOfAnotherSize_EndsWithoutBaseIdAtTenSeconds(byte[] data)
+        {
+            await AssertIgnoredResponse((byte)RETURN_CODE.OK, data);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("AC20"), TestCategory("UC9-E3")]
+        public async Task AC20_UC9_E3_Stop_WithAPendingRequest_EndsItWithoutBaseId()
+        {
+            // Arrange
+            var clock = new FakeTimeProvider();
+            var com = new CommunicatorForTest { TimeProvider = clock };
+            var request = com.RequestBaseIdAsync();
+            clock.Advance(TimeSpan.FromMilliseconds(200));
+            var elapsed = Stopwatch.StartNew();
+
+            // Act
+            com.Stop();
+            var baseId = await request.WaitAsync(TimeSpan.FromSeconds(1));
+
+            // Assert
+            Assert.IsLessThan(TimeSpan.FromMilliseconds(200), elapsed.Elapsed);
+            Assert.IsNull(baseId);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("UC9-E3")]
+        public async Task UC9_E3_RequestBaseIdAsync_AfterStop_EndsAtOnceAndLeavesTheCommandQueued()
+        {
+            // Arrange
+            var com = new CommunicatorForTest { TimeProvider = new FakeTimeProvider() };
+            com.Stop();
+
+            // Act
+            var request = com.RequestBaseIdAsync();
+
+            // Assert
+            Assert.IsTrue(request.IsCompleted);
+            Assert.IsNull(await request);
+            Assert.HasCount(1, com.Transmit);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("UC9-E4")]
+        public async Task UC9_E4_RequestBaseIdAsync_WithoutLoop_EndsAtTenSecondsAndLeavesTheCommandQueued()
+        {
+            // Arrange
+            var clock = new FakeTimeProvider();
+            var com = new CommunicatorForTest { TimeProvider = clock };
+
+            // Act
+            var request = com.RequestBaseIdAsync();
+            clock.Advance(TimeSpan.FromSeconds(10));
+
+            // Assert
+            Assert.IsNull(await request.WaitAsync(TimeSpan.FromSeconds(1)));
+            Assert.HasCount(1, com.Transmit);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("AC21"), TestCategory("UC9-A3")]
+        public async Task AC21_UC9_A3_RequestBaseIdAsync_AfterALateResponse_AsksAgainAndGivesTheNewBaseId()
+        {
+            // Arrange
+            byte[] lateId = [0xFF, 0x80, 0x00, 0x01];
+            var clock = new FakeTimeProvider();
+            var com = new SimulatedSerialCommunicator { TimeProvider = clock };
+            var loop = Task.Run(com.Run);
+            try
+            {
+                var first = com.RequestBaseIdAsync();
+                await com.FirstWrite.WaitAsync(TimeSpan.FromSeconds(2));
+                clock.Advance(TimeSpan.FromSeconds(10));
+                var firstResult = await first.WaitAsync(TimeSpan.FromSeconds(1));
+                com.SimulateData(SimulatedModule.BaseIdResponse(lateId));
+                var knownAfterLateResponse = com.BaseId;
+
+                // Act
+                var second = com.RequestBaseIdAsync();
+                var written = SpinWait.SpinUntil(() => com.Written.Count == 2, TimeSpan.FromSeconds(2));
+                com.SimulateData(SimulatedModule.BaseIdResponse(ModuleBaseId));
+                var secondResult = await second.WaitAsync(TimeSpan.FromSeconds(1));
+
+                // Assert
+                Assert.IsNull(firstResult);
+                Assert.IsNull(knownAfterLateResponse);
+                Assert.IsTrue(written);
+                CollectionAssert.AreEqual(ModuleBaseId, secondResult);
+                // The late response is still delivered.
+                Assert.HasCount(2, com.Receive);
+            }
+            finally
+            {
+                com.Stop();
+                await loop;
+            }
+        }
+
+        private static async Task AssertIgnoredResponse(byte returnCode, byte[] data)
+        {
+            // Arrange
+            var clock = new FakeTimeProvider();
+            var com = new CommunicatorForTest { TimeProvider = clock };
+            var request = com.RequestBaseIdAsync();
+
+            // Act
+            com.Buffer.AddRange(Esp3.Frame(PACKET.RESPONSE, [returnCode, .. data]));
+            com.Parse();
+            clock.Advance(TimeSpan.FromSeconds(10) - TimeSpan.FromMilliseconds(1));
+            var pendingJustBefore = !request.IsCompleted;
+            clock.Advance(TimeSpan.FromMilliseconds(1));
+
+            // Assert
+            Assert.IsTrue(pendingJustBefore);
+            Assert.IsNull(await request.WaitAsync(TimeSpan.FromSeconds(1)));
+            Assert.IsNull(com.BaseId);
+            Assert.HasCount(1, com.Receive);
         }
 
         private static byte[] RadioFrame(byte value) =>

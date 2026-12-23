@@ -13,3 +13,7 @@
 ## M3 — demande du Base ID (AC16, AC18, AC23)
 - Rouge (`RequestBaseIdAsync()` provisoire rendant `Task.FromResult(BaseId)` avec l'ancien getter) : 9 tests de `BaseIdRequestTest` sur 9 en échec, dont `AC16_UC9_…` (avec callback et boucle active, Base ID absent au lieu de `FF:87:CA:00`), `AC18_UC9_…` (demande déjà terminée au lieu de rester en cours) et `AC23_UC9_A2_…` (expiration après 5 s avec des paquets en file).
 - Vert (après correction) : `BaseIdRequestTest`, `CommunicatorTest` et `ReferenceBehaviourTest` 37/37 ; `fx run test` 271/271.
+
+## M3 — fin de la demande à 10 s ou à l'arrêt (AC19, AC20, AC21)
+- Rouge (avant correction, horloge simulée) : 8 cas échouent parce que la demande ne se termine pas : `AC19_UC9_E1_…`, `AC19_UC9_E2_…`, `UC9_E2_…` (3 et 5 octets), `AC20_UC9_E3_…`, `UC9_E3_…`, `UC9_E4_…` et `AC21_UC9_A3_…`.
+- Vert (après correction) : `BaseIdRequestTest`, `InterByteTimeoutTest` et `ReceptionLogTest` 33/33 ; `fx run test` 279/279, sans seuil relevé.
