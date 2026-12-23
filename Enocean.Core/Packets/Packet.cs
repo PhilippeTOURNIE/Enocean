@@ -380,7 +380,7 @@ namespace Enocean.Core.Packets
 
         public List<byte> Build()
         {
-            byte data_length = (byte)m_data.Count;
+            int data_length = m_data.Count;
             List<byte> ords = new List<byte> { 0x55, (byte)(data_length >> 8 & 0xFF), (byte)(data_length & 0xFF), (byte)m_optional.Count, (byte)m_packet_type };
             ords.Add(CRC8.Calc(ords.Skip(1).Take(4).ToArray()));
             ords.AddRange(m_data);
