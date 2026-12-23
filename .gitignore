@@ -9,6 +9,12 @@
 .factory/work/*/out/
 .factory/work/*/returns/
 .factory/deps/
+# .NET build output
+bin/
+obj/
+.vs/
+*.user
+TestResults/
 # >>> factory: plugin copy not versioned, only its living data (install.sh)
 /.claude/skills/factory/**
 !/.claude/skills/factory/**/
@@ -16,9 +22,3 @@
 !/.claude/skills/factory/**/specs/**
 !/.claude/skills/factory/**/config/**
 # <<< factory
-# .NET build output
-bin/
-obj/
-.vs/
-*.user
-TestResults/
