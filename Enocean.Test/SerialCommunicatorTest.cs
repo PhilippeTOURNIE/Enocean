@@ -139,9 +139,9 @@ namespace Enocean.Test
             await com.FirstWrite.WaitAsync(SafetyDeadline);
 
             // Act: real time, the processor use of the loop being what is measured.
-            var before = Environment.CpuUsage.TotalTime;
+            var before = com.LoopProcessorTime();
             await Task.Delay(TimeSpan.FromSeconds(5));
-            var used = Environment.CpuUsage.TotalTime - before;
+            var used = com.LoopProcessorTime() - before;
             com.Stop();
             await run.WaitAsync(SafetyDeadline);
 

@@ -2,6 +2,7 @@
 using Enocean.Core.Packets;
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 
 namespace Enocean.Test
 {
@@ -13,6 +14,7 @@ namespace Enocean.Test
         private readonly TaskCompletionSource _firstWrite = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private byte[] _incoming = [];
         private long _firstWriteTimestamp;
+        private int _loopThreadId;
 
         public SimulatedSerialCommunicator(Action<Packet>? callback = null) : base("SIMULATED", callback)
         {
@@ -26,6 +28,17 @@ namespace Enocean.Test
         /// <see cref="Stopwatch"/> timestamp of the first write, valid once <see cref="FirstWrite"/> has completed.
         /// </summary>
         public long FirstWriteTimestamp => Volatile.Read(ref _firstWriteTimestamp);
+
+        /// <summary>
+        /// Processor time used so far by the thread running the loop, valid from <see cref="FirstWrite"/> until the loop ends.
+        /// The rest of the test process (just-in-time compiler, garbage collector, test host) is not counted.
+        /// </summary>
+        public TimeSpan LoopProcessorTime()
+        {
+            var id = Volatile.Read(ref _loopThreadId);
+            using var process = Process.GetCurrentProcess();
+            return process.Threads.Cast<ProcessThread>().Single(thread => thread.Id == id).TotalProcessorTime;
+        }
 
         public bool FailOnWrite { get; init; }
 
@@ -45,6 +58,7 @@ namespace Enocean.Test
             }
 
             Interlocked.CompareExchange(ref _firstWriteTimestamp, Stopwatch.GetTimestamp(), 0);
+            Interlocked.CompareExchange(ref _loopThreadId, CurrentSystemThreadId(), 0);
             Written.Enqueue(frame);
             _firstWrite.TrySetResult();
         }
@@ -60,5 +74,15 @@ namespace Enocean.Test
             _incoming = [];
             return data;
         }
+
+        /// <summary>
+        /// Identifier of the calling thread as <see cref="ProcessThread.Id"/> gives it: Windows or Linux only.
+        /// </summary>
+        private static int CurrentSystemThreadId() => OperatingSystem.IsWindows()
+            ? (int)GetCurrentThreadId()
+            : int.Parse(Path.GetFileName(new FileInfo("/proc/thread-self").LinkTarget!));
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
     }
 }
