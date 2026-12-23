@@ -142,22 +142,31 @@ namespace Enocean.Core.Packets
             // Bytes from the sync byte on; anything before it is noise.
             int available = buf.Count - start;
 
-            // Sync byte, data length (2 bytes) and optional length are needed to size the frame.
-            if (available < 4)
+            // Header: sync byte, data length (2 bytes), optional length, packet type and CRC.
+            if (available < 6)
             {
                 return (PARSE_RESULT.INCOMPLETE, buf.GetRange(start, available), null);
             }
 
-            int data_len = buf[start + 1] << 8 | buf[start + 2];
-            int opt_len = buf[start + 3];
+            // A view on the received list, not a copy: valid as long as that list is not changed.
+            ReadOnlySpan<byte> frame = CollectionsMarshal.AsSpan(buf).Slice(start);
+
+            // Checked before waiting for the body: a stray sync byte or a corrupted length would otherwise
+            // swallow the valid frames that follow. Only this sync byte is dropped, a frame may start right after.
+            if (frame[5] != CRC8.Compute(frame.Slice(1, 4)))
+            {
+                logger?.LogError("Header CRC error!");
+                return (PARSE_RESULT.CRC_MISMATCH, buf.GetRange(start + 1, available - 1), null);
+            }
+
+            int data_len = frame[1] << 8 | frame[2];
+            int opt_len = frame[3];
             int msg_len = 6 + data_len + opt_len + 1;
             if (available < msg_len)
             {
                 return (PARSE_RESULT.INCOMPLETE, buf.GetRange(start, available), null);
             }
 
-            // A view on the received list, not a copy: valid as long as that list is not changed.
-            ReadOnlySpan<byte> frame = CollectionsMarshal.AsSpan(buf).Slice(start, msg_len);
             // The caller's list is left untouched: the remainder is always a new one.
             buf = buf.GetRange(start + msg_len, available - msg_len);
 
@@ -165,11 +174,6 @@ namespace Enocean.Core.Packets
             List<byte> data = [.. frame.Slice(6, data_len)];
             List<byte> opt_data = [.. frame.Slice(6 + data_len, opt_len)];
 
-            if (frame[5] != CRC8.Compute(frame.Slice(1, 4)))
-            {
-                logger?.LogError("Header CRC error!");
-                return (PARSE_RESULT.CRC_MISMATCH, buf, null);
-            }
             if (frame[6 + data_len + opt_len] != CRC8.Compute(frame.Slice(6, data_len + opt_len)))
             {
                 logger?.LogError("Data CRC error!");

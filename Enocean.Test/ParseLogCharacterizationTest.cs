@@ -7,7 +7,7 @@ namespace Enocean.Test
 {
     /// <summary>
     /// Freezes the log of the frame splitting. The logger of <see cref="Packet"/> is static: the class runs alone
-    /// and puts the previous logger back.
+    /// and puts the previous logger back. The steps after a wrong header CRC were changed on purpose by BUG-202612231624.
     /// </summary>
     [TestClass]
     [TestCategory("PERF-202612231506")]
@@ -131,13 +131,15 @@ namespace Enocean.Test
         }
 
         [TestMethod, TestCategory("AC13")]
-        public void Parse_SeveralFrames_WritesOneDumpOfTheRemainingBufferPerFrame()
+        public void Parse_SeveralFrames_WritesOneDumpOfTheRemainingBufferPerAttempt()
         {
-            // Arrange: each step of the splitting starts at one of these parts.
+            // Arrange: each step of the splitting starts at one of these parts, or after a rejected sync byte.
+            var wrongHeader = Esp3.Corrupt(Esp3.RadioFrame(), 5);
+            var secondSync = Array.LastIndexOf(wrongHeader, (byte)0x55);
             byte[][] parts =
             [
                 [.. Esp3.Noise, .. Esp3.RadioFrame()],
-                [.. Esp3.Noise, .. Esp3.Corrupt(Esp3.RadioFrame(), 5)],
+                [.. Esp3.Noise, .. wrongHeader],
                 Esp3.Frame(PACKET.COMMON_COMMAND, [0x08]),
                 Esp3.Corrupt(Esp3.RadioFrame(), 23),
                 [.. Esp3.Noise, .. Esp3.RadioFrame()[..12]]
@@ -154,7 +156,9 @@ namespace Enocean.Test
                 (LogLevel.Information, Remaining(0)),
                 (LogLevel.Information, Remaining(1)),
                 (LogLevel.Error, HeaderError),
-                (LogLevel.Information, Remaining(2)),
+                (LogLevel.Information, $"{Esp3.Hex(wrongHeader[1..])}:{Remaining(2)}"),
+                (LogLevel.Error, HeaderError),
+                (LogLevel.Information, $"{Esp3.Hex(wrongHeader[(secondSync + 1)..])}:{Remaining(2)}"),
                 (LogLevel.Information, Remaining(3)),
                 (LogLevel.Error, DataError),
                 (LogLevel.Information, Remaining(4)));

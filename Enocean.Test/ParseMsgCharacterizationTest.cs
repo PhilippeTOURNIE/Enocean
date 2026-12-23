@@ -5,6 +5,7 @@ namespace Enocean.Test
 {
     /// <summary>
     /// Freezes what <see cref="Packet.ParseMsg"/> does today, before the optimisation of the frame splitting.
+    /// The cases of a wrong header CRC were then changed on purpose by BUG-202612231624.
     /// </summary>
     [TestClass]
     [TestCategory("PERF-202612231506")]
@@ -63,19 +64,18 @@ namespace Enocean.Test
             Assert.IsNull(packet);
         }
 
-        // Current behaviour: the header CRC is not checked before waiting for the announced length.
         [TestMethod, TestCategory("AC2")]
-        public void ParseMsg_StraySyncByteBeforeFrame_WaitsForTheLengthItAnnounces()
+        public void ParseMsg_StraySyncByteBeforeFrame_DropsOnlyTheNoiseAndThatByte()
         {
             // Arrange
-            byte[] buffer = [0x55, .. Esp3.RadioFrame()];
+            var frame = Esp3.RadioFrame();
 
             // Act
-            var (status, rest, packet) = Packet.ParseMsg([.. Esp3.Noise, .. buffer]);
+            var (status, rest, packet) = Packet.ParseMsg([.. Esp3.Noise, 0x55, .. frame]);
 
             // Assert
-            Assert.AreEqual(PARSE_RESULT.INCOMPLETE, status);
-            CollectionAssert.AreEqual(buffer, rest);
+            Assert.AreEqual(PARSE_RESULT.CRC_MISMATCH, status);
+            CollectionAssert.AreEqual(frame, rest);
             Assert.IsNull(packet);
         }
 
@@ -130,9 +130,9 @@ namespace Enocean.Test
         }
 
         [TestMethod, TestCategory("AC4"), TestCategory("AC5")]
-        [DataRow(5, DisplayName = "wrong header CRC")]
-        [DataRow(23, DisplayName = "wrong data CRC")]
-        public void ParseMsg_CorruptedFrameStillIncomplete_WaitsBeforeCheckingAnyCrc(int corruptedIndex)
+        [DataRow(5, PARSE_RESULT.CRC_MISMATCH, 1, DisplayName = "wrong header CRC")]
+        [DataRow(23, PARSE_RESULT.INCOMPLETE, 0, DisplayName = "wrong data CRC")]
+        public void ParseMsg_CorruptedFrameStillIncomplete_ChecksTheHeaderCrcButWaitsForTheDataCrc(int corruptedIndex, PARSE_RESULT expected, int dropped)
         {
             // Arrange
             var partial = Esp3.Corrupt(Esp3.RadioFrame(), corruptedIndex)[..23];
@@ -141,19 +141,34 @@ namespace Enocean.Test
             var (status, rest, _) = Packet.ParseMsg(partial.ToList());
 
             // Assert
-            Assert.AreEqual(PARSE_RESULT.INCOMPLETE, status);
-            CollectionAssert.AreEqual(partial, rest);
+            Assert.AreEqual(expected, status);
+            CollectionAssert.AreEqual(partial[dropped..], rest);
         }
 
         [TestMethod, TestCategory("AC5")]
         [DataRow(4, DisplayName = "packet type")]
         [DataRow(5, DisplayName = "header CRC")]
+        public void ParseMsg_CorruptedHeader_DropsOnlyTheNoiseAndTheSyncByte(int corruptedIndex)
+        {
+            // Arrange
+            byte[] buffer = [.. Esp3.Corrupt(Esp3.RadioFrame(), corruptedIndex), .. Tail, .. Esp3.RadioFrame()];
+
+            // Act
+            var (status, rest, packet) = Packet.ParseMsg([.. Esp3.Noise, .. buffer]);
+
+            // Assert
+            Assert.AreEqual(PARSE_RESULT.CRC_MISMATCH, status);
+            CollectionAssert.AreEqual(buffer[1..], rest);
+            Assert.IsNull(packet);
+        }
+
+        [TestMethod, TestCategory("AC5")]
         [DataRow(6, DisplayName = "first data byte")]
         [DataRow(15, DisplayName = "last data byte")]
         [DataRow(16, DisplayName = "first optional byte")]
         [DataRow(22, DisplayName = "last optional byte")]
         [DataRow(23, DisplayName = "data CRC")]
-        public void ParseMsg_CorruptedFrame_ConsumesItWholeAndKeepsWhatFollows(int corruptedIndex)
+        public void ParseMsg_CorruptedBody_ConsumesTheWholeFrameAndKeepsWhatFollows(int corruptedIndex)
         {
             // Arrange
             byte[] following = [.. Tail, .. Esp3.RadioFrame()];
@@ -171,19 +186,18 @@ namespace Enocean.Test
         [DataRow(1, 0x01, DisplayName = "data length, high byte")]
         [DataRow(2, 0x03, DisplayName = "data length, low byte")]
         [DataRow(3, 0x02, DisplayName = "optional length")]
-        public void ParseMsg_CorruptedLength_ConsumesTheAnnouncedLength(int index, int announced)
+        public void ParseMsg_CorruptedLength_DropsOnlyTheSyncByteWhateverTheAnnouncedLength(int index, int announced)
         {
             // Arrange: enough bytes follow for any of the announced lengths.
             byte[] buffer = [.. Esp3.RadioFrame(), .. new byte[300]];
             buffer[index] = (byte)announced;
-            var consumed = 6 + (buffer[1] << 8 | buffer[2]) + buffer[3] + 1;
 
             // Act
             var (status, rest, _) = Packet.ParseMsg(buffer.ToList());
 
             // Assert
             Assert.AreEqual(PARSE_RESULT.CRC_MISMATCH, status);
-            CollectionAssert.AreEqual(buffer[consumed..], rest);
+            CollectionAssert.AreEqual(buffer[1..], rest);
         }
 
         [TestMethod, TestCategory("AC6")]
@@ -228,19 +242,19 @@ namespace Enocean.Test
         }
 
         [TestMethod, TestCategory("AC6")]
-        [DataRow(5, DisplayName = "header CRC")]
-        [DataRow(6, DisplayName = "data CRC")]
-        public void ParseMsg_TooShortFrameWithWrongCrc_ReportsTheCrcFirst(int corruptedIndex)
+        [DataRow(5, 1, DisplayName = "header CRC, sync byte dropped")]
+        [DataRow(6, 8, DisplayName = "data CRC, whole frame consumed")]
+        public void ParseMsg_TooShortFrameWithWrongCrc_ReportsTheCrcFirst(int corruptedIndex, int consumed)
         {
             // Arrange: an empty response carrying one optional byte, at index 6.
-            var frame = Esp3.Frame(PACKET.RESPONSE, [], [0x01]);
+            byte[] buffer = [.. Esp3.Corrupt(Esp3.Frame(PACKET.RESPONSE, [], [0x01]), corruptedIndex), .. Tail];
 
             // Act
-            var (status, rest, _) = Packet.ParseMsg([.. Esp3.Corrupt(frame, corruptedIndex), .. Tail]);
+            var (status, rest, _) = Packet.ParseMsg(buffer.ToList());
 
             // Assert
             Assert.AreEqual(PARSE_RESULT.CRC_MISMATCH, status);
-            CollectionAssert.AreEqual(Tail, rest);
+            CollectionAssert.AreEqual(buffer[consumed..], rest);
         }
 
         [TestMethod, TestCategory("AC7")]
