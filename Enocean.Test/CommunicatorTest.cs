@@ -102,20 +102,15 @@ namespace Enocean.Test
             0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0x2D, 0x00,
             0x75
             };
-            var response_data = new List<byte>()
-            {
-            0x55,
-            0x00, 0x05, 0x00, 0x02,
-            0xCE,
-            0x00, 0xFF, 0x87, 0xCA, 0x00,
-            0xA3
-            };
 
             com.Buffer.AddRange(other_data);
-            com.Buffer.AddRange(response_data);
             com.Parse();
             var baseID = new List<byte> { 0xFF, 0x87, 0xCA, 0x00 };
+            // The request of the first read is still waiting: the module answers the next one.
+            com.Transmit.Clear();
+            var answering = SimulatedModule.AnswerNextRequest(com, [.. baseID]);
             Assert.IsNotNull(com.BaseId);
+            answering.GetAwaiter().GetResult();
             Assert.IsTrue(com.BaseId.SequenceEqual(baseID));
 
             Assert.IsTrue(com.Receive.Count() == 2);
