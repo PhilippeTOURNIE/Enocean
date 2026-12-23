@@ -100,7 +100,7 @@ namespace Enocean.Test
 
         }
 
-        [TestMethod, Timeout(1000)]
+        [TestMethod, Timeout(1000), TestCategory("AC25"), TestCategory("UC10-E1")]
         public void AC25_UC10_E1_CallbackWithoutExplicitTeachIn_QueuesNoResponse()
         {
             // Arrange
@@ -118,7 +118,24 @@ namespace Enocean.Test
             Assert.IsInstanceOfType<UTETeachInPacket>(received[0]);
         }
 
-        [TestMethod, Timeout(1000)]
+        // The class applications use: its constructor must not activate the teach-in on their behalf.
+        [TestMethod, Timeout(1000), TestCategory("AC25"), TestCategory("UC10-E1")]
+        public void AC25_UC10_E1_SerialCommunicatorWithCallback_QueuesNoResponse()
+        {
+            // Arrange
+            var received = new List<Packet>();
+            var com = new SimulatedSerialCommunicator(received.Add) { BaseId = ModuleBaseId };
+
+            // Act
+            com.SimulateData([.. UteTeachInFrame]);
+
+            // Assert
+            Assert.IsEmpty(com.Transmit);
+            Assert.HasCount(1, received);
+            Assert.IsInstanceOfType<UTETeachInPacket>(received[0]);
+        }
+
+        [TestMethod, Timeout(1000), TestCategory("AC26"), TestCategory("UC10-nominal")]
         [DataRow(true, DisplayName = "activated at creation")]
         [DataRow(false, DisplayName = "activated afterwards")]
         public void AC26_UC10_CallbackWithExplicitTeachIn_QueuesOneResponseToTheSender(bool atCreation)
@@ -141,7 +158,23 @@ namespace Enocean.Test
             Assert.HasCount(1, received);
         }
 
+        // Without a callback the switch keeps its former behaviour, turning it off included.
         [TestMethod, Timeout(1000)]
+        public void Parse_WithoutCallbackAndTeachInTurnedOffAtCreation_QueuesNoResponse()
+        {
+            // Arrange
+            var com = new SilentCommunicator { BaseId = ModuleBaseId };
+            com.Buffer.AddRange(UteTeachInFrame);
+
+            // Act
+            com.Parse();
+
+            // Assert
+            Assert.IsEmpty(com.Transmit);
+            Assert.HasCount(1, com.Receive);
+        }
+
+        [TestMethod, Timeout(1000), TestCategory("UC10-E2")]
         public void UC10_E2_ExplicitTeachInWithUnknownBaseId_QueuesNoResponse()
         {
             // Arrange
@@ -158,5 +191,7 @@ namespace Enocean.Test
         }
 
         private sealed class TeachInCommunicator(Action<Packet> callback) : Communicator(callback, teachIn: true);
+
+        private sealed class SilentCommunicator() : Communicator(teachIn: false);
     }
 }

@@ -58,6 +58,8 @@ namespace Enocean.Test
                 CollectionAssert.AreEqual(ModuleBaseId, baseId);
                 Assert.HasCount(1, received);
                 Assert.IsInstanceOfType<ResponsePacket>(received[0]);
+                // CO_RD_IDBASE, written once: any other command would not be answered by a real module.
+                CollectionAssert.AreEqual(Esp3.Frame(PACKET.COMMON_COMMAND, [0x08]), com.Written.Single());
             }
             finally
             {
@@ -150,6 +152,50 @@ namespace Enocean.Test
             Assert.AreSame(results[0], results[1]);
         }
 
+        [TestMethod, Timeout(5000), TestCategory("UC9-A4")]
+        public async Task UC9_A4_RequestBaseIdAsync_JoiningAPendingRequest_DoesNotRestartTheTenSeconds()
+        {
+            // Arrange
+            var clock = new FakeTimeProvider();
+            var com = new CommunicatorForTest { TimeProvider = clock };
+            var first = com.RequestBaseIdAsync();
+            clock.Advance(TimeSpan.FromSeconds(6));
+            var second = com.RequestBaseIdAsync();
+
+            // Act
+            clock.Advance(TimeSpan.FromSeconds(4));
+
+            // Assert
+            Assert.IsNull(await first.WaitAsync(TimeSpan.FromSeconds(1)));
+            Assert.IsNull(await second.WaitAsync(TimeSpan.FromSeconds(1)));
+            Assert.HasCount(1, com.Transmit);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("UC9-nominal")]
+        public async Task UC9_RequestBaseIdAsync_BlockingContinuation_DoesNotHoldTheReception()
+        {
+            // Arrange: the caller's code, run as soon as possible after the result, blocks.
+            var com = new CommunicatorForTest();
+            using var release = new ManualResetEventSlim();
+            var continuation = com.RequestBaseIdAsync().ContinueWith(
+                _ => release.Wait(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
+            // Act
+            var reception = Task.Run(() => SimulatedModule.Answer(com, ModuleBaseId));
+            try
+            {
+                // Assert
+                await reception.WaitAsync(TimeSpan.FromSeconds(1));
+                Assert.HasCount(1, com.Receive);
+            }
+            finally
+            {
+                release.Set();
+                await continuation;
+                await reception;
+            }
+        }
+
         [TestMethod, Timeout(5000), TestCategory("UC9-A5")]
         public async Task UC9_A5_RequestBaseIdAsync_FromTheCallback_ReturnsThenCompletes()
         {
@@ -203,9 +249,11 @@ namespace Enocean.Test
         }
 
         [TestMethod, Timeout(5000), TestCategory("AC19"), TestCategory("UC9-E2")]
-        public async Task AC19_UC9_E2_RequestBaseIdAsync_ErrorResponse_EndsWithoutBaseIdAtTenSeconds()
+        [DataRow(new byte[0], DisplayName = "no data")]
+        [DataRow(new byte[] { 0xFF, 0x87, 0xCA, 0x00 }, DisplayName = "4 bytes")]
+        public async Task AC19_UC9_E2_RequestBaseIdAsync_ErrorResponse_EndsWithoutBaseIdAtTenSeconds(byte[] data)
         {
-            await AssertIgnoredResponse((byte)RETURN_CODE.ERROR, []);
+            await AssertIgnoredResponse((byte)RETURN_CODE.ERROR, data);
         }
 
         [TestMethod, Timeout(5000), TestCategory("UC9-E2")]

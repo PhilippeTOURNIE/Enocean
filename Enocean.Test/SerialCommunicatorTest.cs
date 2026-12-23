@@ -179,6 +179,32 @@ namespace Enocean.Test
             Assert.IsLessThan(TimeSpan.FromMilliseconds(100), Stopwatch.GetElapsedTime(deposited, com.FirstWriteTimestamp));
         }
 
+        // AC14 rests 1 s, a delay a slower idle wait may happen to end with; here the packet is deposited just
+        // after the loop went back to rest, so the whole wait is measured.
+        [TestMethod, Timeout(5000), TestCategory("UC8-nominal")]
+        public async Task UC8_Run_PacketEnqueuedAsTheLoopGoesBackToRest_IsWrittenWithin100Milliseconds()
+        {
+            // Arrange
+            var com = new SimulatedSerialCommunicator();
+            com.Send(ReadBaseIdRequest());
+            var run = Start(com);
+            await com.FirstWrite.WaitAsync(SafetyDeadline);
+            // Lets the loop find its queue empty; were it still busy, the packet would only leave sooner.
+            await Task.Delay(TimeSpan.FromMilliseconds(10));
+
+            // Act
+            var deposited = Stopwatch.GetTimestamp();
+            com.Transmit.Enqueue(ReadBaseIdRequest());
+            var written = SpinWait.SpinUntil(() => com.Written.Count == 2, SafetyDeadline);
+            var delay = Stopwatch.GetElapsedTime(deposited);
+            com.Stop();
+            await run.WaitAsync(SafetyDeadline);
+
+            // Assert
+            Assert.IsTrue(written);
+            Assert.IsLessThan(TimeSpan.FromMilliseconds(100), delay);
+        }
+
         [TestMethod, TestCategory("UC8-nominal")]
         public async Task UC8_Stop_AtRest_RunEndsWithinOneSecond()
         {

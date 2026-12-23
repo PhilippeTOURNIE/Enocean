@@ -42,20 +42,20 @@ En tant que propriétaire de la bibliothèque, je veux la laisser tourner au rep
 ## Vérification par l'agent test
 | # | Critère | Scénario (GWT) | Statut | Preuve / commentaire |
 |---|---|---|---|---|
-| AC13 | Processeur épargné au repos | Given file vide When 5 s → Then moins de 250 ms de processeur | ⏳ | — |
-| AC14 | Envoi sans délai après repos | Given repos 1 s When dépôt → Then trame écrite en moins de 100 ms | ⏳ | — |
-| AC16 | Base ID obtenu avec callback | Given callback When demande → Then Base ID au plus 1 s après réponse | ⏳ | — |
-| AC18 | Appelant non bloqué | Given module silencieux When demande → Then main rendue en moins de 100 ms | ⏳ | — |
-| AC19 | Fin sans Base ID après 10 s | Given aucune réponse valide When demande → Then fin entre 10 s et 10,5 s | ⏳ | — |
-| AC20 | Arrêt pendant une demande | Given demande en cours When arrêt → Then fin en moins de 200 ms | ⏳ | — |
-| AC21 | Réponse tardive ignorée | Given réponse tardive When 2e demande → Then 2 demandes, nouveau Base ID | ⏳ | — |
-| AC22 | Base ID connu réutilisé | Given Base ID connu When demande → Then rendu en moins de 100 ms | ⏳ | — |
-| AC23 | Ordre de la file préservé | Given trames A, B When demande → Then A, B, C, réponse, une fois chacun | ⏳ | — |
-| AC24 | Construction sous Linux | Given clone neuf sous Linux When construction → Then 0 erreur | ⏳ | — |
-| AC25 | Pas de réponse UTE sans activation | Given non activé When demande UTE → Then aucune réponse | ⏳ | — |
-| AC26 | Réponse UTE après activation | Given activé When demande UTE → Then 1 réponse en file d'envoi | ⏳ | — |
+| AC13 | Processeur épargné au repos | Given file vide When 5 s → Then moins de 250 ms de processeur | ✅ | `Enocean.Test/SerialCommunicatorTest.cs::[AC13] AC13_Run_EmptySendQueueForFiveSeconds_UsesLessThan250MillisecondsOfProcessorTime` |
+| AC14 | Envoi sans délai après repos | Given repos 1 s When dépôt → Then trame écrite en moins de 100 ms | ✅ | `Enocean.Test/SerialCommunicatorTest.cs::[AC14] AC14_Run_PacketDepositedAfterOneSecondAtRest_IsWrittenWithin100Milliseconds` (2 cas) |
+| AC16 | Base ID obtenu avec callback | Given callback When demande → Then Base ID au plus 1 s après réponse | ✅ | `Enocean.Test/BaseIdRequestTest.cs::[AC16] AC16_UC9_RequestBaseIdAsync_WithCallbackAndRunningLoop_ReturnsTheModuleBaseId` |
+| AC18 | Appelant non bloqué | Given module silencieux When demande → Then main rendue en moins de 100 ms | ✅ | `Enocean.Test/BaseIdRequestTest.cs::[AC18] AC18_UC9_RequestBaseIdAsync_SilentModule_ReturnsAtOnceAndStaysPending` |
+| AC19 | Fin sans Base ID après 10 s | Given aucune réponse valide When demande → Then fin entre 10 s et 10,5 s | ✅ | `Enocean.Test/BaseIdRequestTest.cs::[AC19] AC19_UC9_E1_RequestBaseIdAsync_SilentModule_EndsWithoutBaseIdAtTenSeconds`; `Enocean.Test/BaseIdRequestTest.cs::[AC1… |
+| AC20 | Arrêt pendant une demande | Given demande en cours When arrêt → Then fin en moins de 200 ms | ✅ | `Enocean.Test/BaseIdRequestTest.cs::[AC20] AC20_UC9_E3_Stop_WithAPendingRequest_EndsItWithoutBaseId` |
+| AC21 | Réponse tardive ignorée | Given une demande terminée sans Base ID, dont la réponse `F…→ le module a reçu 2 demandes, la seconde rendant `FF:87:CA:00`. | ✅ | `Enocean.Test/BaseIdRequestTest.cs::[AC21] AC21_UC9_A3_RequestBaseIdAsync_AfterALateResponse_AsksAgainAndGivesTheNewBaseId` |
+| AC22 | Base ID connu réutilisé | Given Base ID connu When demande → Then rendu en moins de 100 ms | ✅ | `Enocean.Test/BaseIdRequestTest.cs::[AC22] AC22_UC9_A1_RequestBaseIdAsync_BaseIdAlreadyObtained_SendsNoNewRequest` |
+| AC23 | Ordre de la file préservé | Given trames A, B When demande → Then A, B, C, réponse, une fois chacun | ✅ | `Enocean.Test/BaseIdRequestTest.cs::[AC23] AC23_UC9_A2_RequestBaseIdAsync_WithoutCallback_KeepsEveryPacketInOrder` |
+| AC24 | Construction sous Linux | Given clone neuf sous Linux When construction → Then 0 erreur | ❌ | non prouvé (evidence-api.md) : [E2E] — non prouvé : la preuve attendue est une exécution GitHub Actions (`.github/workflows/build.yml`) apr… |
+| AC25 | Pas de réponse UTE sans activation | Given non activé When demande UTE → Then aucune réponse | ✅ | `Enocean.Test/TeachInTest.cs::[AC25] AC25_UC10_E1_CallbackWithoutExplicitTeachIn_QueuesNoResponse`; `Enocean.Test/TeachInTest.cs::[AC25] AC25_UC10_E1_SerialCom… |
+| AC26 | Réponse UTE après activation | Given activé When demande UTE → Then 1 réponse en file d'envoi | ✅ | `Enocean.Test/TeachInTest.cs::[AC26] AC26_UC10_CallbackWithExplicitTeachIn_QueuesOneResponseToTheSender` (2 cas) |
 
-Synthèse : 0/12 validés — Cas limites : 0/4 — Anomalies : aucune — Verdict : À VÉRIFIER
+Synthèse : 11/12 validés — Cas limites : 4/4 — Anomalies : AC24 — Verdict : À CORRIGER
 ## Definition of Done
 - [ ] Chaque critère d'acceptation prouvé par un test automatisé vert (tableau de vérification : PRÊT À CLÔTURER)
 - [ ] Quality gate verte, revues sans finding Critical ou Major ouvert
