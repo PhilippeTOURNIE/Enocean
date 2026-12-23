@@ -216,14 +216,14 @@ namespace Enocean.Core.Packets
         }
 
         /// <summary>
-        /// True when building the packet would read past the end of the frame.
+        /// True when building the packet would read past the end of the frame, or take other bytes for the sender.
         /// </summary>
         private static bool IsTooShort(PACKET packet_type, List<byte> data, List<byte> optional) => packet_type switch
         {
             PACKET.RADIO_ERP1 when data.Count > 0 => (RORG)data[0] switch
             {
-                // RORG, data, sender (4) and status: the learn bit is read in the data.
-                RORG.BS1 or RORG.BS4 => data.Count < 7,
+                // RORG, data, sender (4) and status: the learn bit of 1BS and 4BS is read in the data.
+                RORG.RPS or RORG.BS1 or RORG.BS4 => data.Count < 7,
                 // The teach-in request has 7 data bytes.
                 RORG.UTE => data.Count < 13,
                 // The status of a VLD telegram is read in the optional data.

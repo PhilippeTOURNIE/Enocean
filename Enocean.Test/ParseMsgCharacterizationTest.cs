@@ -5,7 +5,7 @@ namespace Enocean.Test
 {
     /// <summary>
     /// Freezes what <see cref="Packet.ParseMsg"/> does today, before the optimisation of the frame splitting.
-    /// The cases of a wrong header CRC were then changed on purpose by BUG-202612231624.
+    /// The cases of a wrong header CRC and of a short RPS were then changed on purpose by BUG-202612231624.
     /// </summary>
     [TestClass]
     [TestCategory("PERF-202612231506")]
@@ -227,7 +227,7 @@ namespace Enocean.Test
         [DataRow(PACKET.RADIO_ERP1, 0xD5, 7, 7, DisplayName = "shortest 1BS")]
         [DataRow(PACKET.RADIO_ERP1, 0xD4, 13, 7, DisplayName = "shortest UTE")]
         [DataRow(PACKET.RADIO_ERP1, 0xD2, 1, 1, DisplayName = "shortest VLD")]
-        [DataRow(PACKET.RADIO_ERP1, 0xF6, 1, 0, DisplayName = "RPS has no minimum")]
+        [DataRow(PACKET.RADIO_ERP1, 0xF6, 7, 0, DisplayName = "shortest RPS")]
         [DataRow(PACKET.RESPONSE, 0x00, 1, 0, DisplayName = "shortest response")]
         [DataRow(PACKET.EVENT, 0x00, 1, 0, DisplayName = "shortest event")]
         public void ParseMsg_ShortestAcceptedFrame_ReturnsAPacket(PACKET type, int first, int length, int optionalLength)
