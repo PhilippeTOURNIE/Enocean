@@ -165,12 +165,12 @@ namespace Enocean.Core.Packets
             List<byte> data = [.. frame.Slice(6, data_len)];
             List<byte> opt_data = [.. frame.Slice(6 + data_len, opt_len)];
 
-            if (frame[5] != CRC8.Calc(frame.Slice(1, 4).ToArray()))
+            if (frame[5] != CRC8.Compute(frame.Slice(1, 4)))
             {
                 logger?.LogError("Header CRC error!");
                 return (PARSE_RESULT.CRC_MISMATCH, buf, null);
             }
-            if (frame[6 + data_len + opt_len] != CRC8.Calc(frame.Slice(6, data_len + opt_len).ToArray()))
+            if (frame[6 + data_len + opt_len] != CRC8.Compute(frame.Slice(6, data_len + opt_len)))
             {
                 logger?.LogError("Data CRC error!");
                 return (PARSE_RESULT.CRC_MISMATCH, buf, null);
