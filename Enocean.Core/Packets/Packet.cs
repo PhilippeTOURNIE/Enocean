@@ -3,6 +3,7 @@ using Enocean.Core.Constants;
 using Enocean.Core.EEps;
 using Microsoft.Extensions.Logging;
 using System.Collections;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Enocean.Core.Packets
@@ -155,20 +156,21 @@ namespace Enocean.Core.Packets
                 return (PARSE_RESULT.INCOMPLETE, buf.GetRange(start, available), null);
             }
 
-            List<byte> msg = buf.GetRange(start, msg_len);
+            // A view on the received list, not a copy: valid as long as that list is not changed.
+            ReadOnlySpan<byte> frame = CollectionsMarshal.AsSpan(buf).Slice(start, msg_len);
             // The caller's list is left untouched: the remainder is always a new one.
             buf = buf.GetRange(start + msg_len, available - msg_len);
 
-            var packet_type = (PACKET)msg[4];
-            List<byte> data = msg.Skip(6).Take(data_len).ToList();
-            List<byte> opt_data = msg.Skip(6 + data_len).Take(opt_len).ToList();
+            var packet_type = (PACKET)frame[4];
+            List<byte> data = [.. frame.Slice(6, data_len)];
+            List<byte> opt_data = [.. frame.Slice(6 + data_len, opt_len)];
 
-            if (msg[5] != CRC8.Calc(msg.Skip(1).Take(4).ToArray()))
+            if (frame[5] != CRC8.Calc(frame.Slice(1, 4).ToArray()))
             {
                 logger?.LogError("Header CRC error!");
                 return (PARSE_RESULT.CRC_MISMATCH, buf, null);
             }
-            if (msg[6 + data_len + opt_len] != CRC8.Calc(msg.Skip(6).Take(data_len + opt_len).ToArray()))
+            if (frame[6 + data_len + opt_len] != CRC8.Calc(frame.Slice(6, data_len + opt_len).ToArray()))
             {
                 logger?.LogError("Data CRC error!");
                 return (PARSE_RESULT.CRC_MISMATCH, buf, null);
