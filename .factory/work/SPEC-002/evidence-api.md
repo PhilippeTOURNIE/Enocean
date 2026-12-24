@@ -14,4 +14,5 @@
 | AC25 | `Enocean.Test/TeachInTest.cs::[AC25] AC25_UC10_E1_CallbackWithoutExplicitTeachIn_QueuesNoResponse` | passe |
 | AC25 | `Enocean.Test/TeachInTest.cs::[AC25] AC25_UC10_E1_SerialCommunicatorWithCallback_QueuesNoResponse` | passe |
 | AC26 | `Enocean.Test/TeachInTest.cs::[AC26] AC26_UC10_CallbackWithExplicitTeachIn_QueuesOneResponseToTheSender` (2 cas) | passe |
-Non prouvés : AC24 [E2E] — non prouvé : la preuve attendue est une exécution GitHub Actions (`.github/workflows/build.yml`) après un push non encore autorisé. Le test local `UC11_ProjectPaths_MatchTheCaseOnDisk` (trait AC24) ne vérifie que la casse des chemins de projet, pas la construction sous Linux.
+| AC24 | `.github/workflows/build.yml::[AC24] AC24 - restaure et construit enocean.api.sln sous Linux` (GitHub Actions, commit 6fe2b7b, 0 erreur, 0 avertissement : https://github.com/PhilippeTOURNIE/Enocean/actions/runs/51540657063) | passe |
+Non prouvés : aucun

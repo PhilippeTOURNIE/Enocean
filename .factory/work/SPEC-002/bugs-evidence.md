@@ -3,7 +3,8 @@
 ## M8 — chemins de projet à la casse exacte (AC24)
 - Rouge (avant correction) : `UC11_ProjectPaths_MatchTheCaseOnDisk` échoue, 3 chemins (`Enocean.core\Enocean.Core.csproj` 1 fois dans la solution, 2 fois en `ProjectReference`).
 - Vert (après correction) : même test réussi ; `fx run test` 260/260.
-- Construction Linux locale non exécutée (démon Docker arrêté) : preuve de AC24 à obtenir en E1.
+- Rouge sous Linux (commit 816d9c1, avant correction) : échec, projet `Enocean.core/Enocean.Core.csproj` introuvable (MSB3202) — https://github.com/PhilippeTOURNIE/Enocean/actions/runs/51540554744
+- Vert sous Linux (commit 6fe2b7b, après correction) : 0 erreur, 0 avertissement — https://github.com/PhilippeTOURNIE/Enocean/actions/runs/51540657063
 
 ## M1 — boucle de traitement au repos (AC13)
 - Rouge (avant correction) : `AC13_Run_EmptySendQueueForFiveSeconds_UsesLessThan250MillisecondsOfProcessorTime` échoue, 5,03 s de temps processeur pour 5 s au repos (borne : 250 ms) ; AC14 et `UC8_Stop_AtRest_…` réussis (non-régression).
