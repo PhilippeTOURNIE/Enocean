@@ -6,6 +6,7 @@ Bibliothèque C# pour le protocole radio EnOcean (trames ESP3 sur port série, p
 - .NET 10 LTS (`net10.0`), solution `enocean.api.sln` ; `System.IO.Ports`, `Microsoft.Extensions.Logging` (Core : abstractions seules), paquets Microsoft en 10.x.
 - Pas d'API ASP.NET Core, pas de base de données, pas de front Angular à ce jour (malgré le nom de la solution).
 - Tests : MSTest 4 sous VSTest (pas Microsoft Testing Platform).
+- Construction sous Linux à chaque push : GitHub Actions (`.github/workflows/build.yml`).
 
 ## Layout
 - `Enocean.Core/` — bibliothèque : `Packets/` (analyse et construction des trames), `EEps/` (profils, chargés depuis `EEP.xml`), `Communicators/` (port série, files d'envoi et de réception), `CRC8.cs`, `Constants.cs`
@@ -14,7 +15,6 @@ Bibliothèque C# pour le protocole radio EnOcean (trames ESP3 sur port série, p
 
 ## Conventions (only what the code doesn't make obvious)
 - Le comportement de référence est celui de la bibliothèque Python d'origine.
-- La solution et les csproj référencent `Enocean.core\` alors que le dossier est `Enocean.Core/` : fonctionne sous Windows, casse sur un système de fichiers sensible à la casse (CI Linux).
 - Glossaire fonctionnel : `docs/glossary.md`. Nommer le code d'après lui ; tout nouveau terme métier y est ajouté dans la même PR.
 - Règles métier rangées par domaine : `docs/domains/<domaine>/regles-metier.md` (index `docs/domains/README.md`).
 - Tests : conserver MSTest dans `Enocean.Test`.

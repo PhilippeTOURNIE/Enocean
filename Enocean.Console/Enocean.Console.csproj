@@ -13,7 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Enocean.core\Enocean.Core.csproj" />
+    <ProjectReference Include="..\Enocean.Core\Enocean.Core.csproj" />
   </ItemGroup>
 
 </Project>

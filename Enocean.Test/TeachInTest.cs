@@ -1,4 +1,5 @@
 ﻿using Enocean.Core;
+using Enocean.Core.Communicators;
 using Enocean.Core.Constants;
 using Enocean.Core.EEps;
 using Enocean.Core.Packets;
@@ -8,6 +9,17 @@ namespace Enocean.Test
     [TestClass]
     public class TeachInTest
     {
+        private static readonly List<byte> ModuleBaseId = [0xFF, 0x87, 0xCA, 0x00];
+
+        // UTE teach-in query sent by 05:91:62:C6, the frame of ute_in_2.
+        private static readonly List<byte> UteTeachInFrame =
+        [
+            0x55, 0x00, 0x0D, 0x07, 0x01, 0xFD,
+            0xD4, 0xA0, 0x01, 0x46, 0x00, 0x00, 0x05, 0xD2, 0x05, 0x91, 0x62, 0xC6, 0x00,
+            0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x30, 0x00,
+            0x6C
+        ];
+
         [ClassInitialize]
         public static void ClassInitialize(TestContext context)
         {
@@ -87,5 +99,99 @@ namespace Enocean.Test
             Assert.IsTrue(response_packet.Status == 0x30);
 
         }
+
+        [TestMethod, Timeout(1000), TestCategory("AC25"), TestCategory("UC10-E1")]
+        public void AC25_UC10_E1_CallbackWithoutExplicitTeachIn_QueuesNoResponse()
+        {
+            // Arrange
+            var received = new List<Packet>();
+            var com = new CommunicatorForTest(received.Add) { BaseId = ModuleBaseId };
+            com.Buffer.AddRange(UteTeachInFrame);
+
+            // Act
+            com.Parse();
+
+            // Assert
+            Assert.IsEmpty(com.Transmit);
+            Assert.IsFalse(com.TeachIn);
+            Assert.HasCount(1, received);
+            Assert.IsInstanceOfType<UTETeachInPacket>(received[0]);
+        }
+
+        // The class applications use: its constructor must not activate the teach-in on their behalf.
+        [TestMethod, Timeout(1000), TestCategory("AC25"), TestCategory("UC10-E1")]
+        public void AC25_UC10_E1_SerialCommunicatorWithCallback_QueuesNoResponse()
+        {
+            // Arrange
+            var received = new List<Packet>();
+            var com = new SimulatedSerialCommunicator(received.Add) { BaseId = ModuleBaseId };
+
+            // Act
+            com.SimulateData([.. UteTeachInFrame]);
+
+            // Assert
+            Assert.IsEmpty(com.Transmit);
+            Assert.HasCount(1, received);
+            Assert.IsInstanceOfType<UTETeachInPacket>(received[0]);
+        }
+
+        [TestMethod, Timeout(1000), TestCategory("AC26"), TestCategory("UC10-nominal")]
+        [DataRow(true, DisplayName = "activated at creation")]
+        [DataRow(false, DisplayName = "activated afterwards")]
+        public void AC26_UC10_CallbackWithExplicitTeachIn_QueuesOneResponseToTheSender(bool atCreation)
+        {
+            // Arrange
+            var received = new List<Packet>();
+            Communicator com = atCreation
+                ? new TeachInCommunicator(received.Add)
+                : new CommunicatorForTest(received.Add) { TeachIn = true };
+            com.BaseId = ModuleBaseId;
+            com.Buffer.AddRange(UteTeachInFrame);
+
+            // Act
+            com.Parse();
+
+            // Assert
+            var response = (RadioPacket)com.Transmit.Single();
+            Assert.AreEqual("FF:87:CA:00", response.SenderToHex);
+            Assert.AreEqual("05:91:62:C6", response.DestinationToHex);
+            Assert.HasCount(1, received);
+        }
+
+        // Without a callback the switch keeps its former behaviour, turning it off included.
+        [TestMethod, Timeout(1000)]
+        public void Parse_WithoutCallbackAndTeachInTurnedOffAtCreation_QueuesNoResponse()
+        {
+            // Arrange
+            var com = new SilentCommunicator { BaseId = ModuleBaseId };
+            com.Buffer.AddRange(UteTeachInFrame);
+
+            // Act
+            com.Parse();
+
+            // Assert
+            Assert.IsEmpty(com.Transmit);
+            Assert.HasCount(1, com.Receive);
+        }
+
+        [TestMethod, Timeout(1000), TestCategory("UC10-E2")]
+        public void UC10_E2_ExplicitTeachInWithUnknownBaseId_QueuesNoResponse()
+        {
+            // Arrange
+            var received = new List<Packet>();
+            var com = new CommunicatorForTest(received.Add) { TeachIn = true };
+            com.Buffer.AddRange(UteTeachInFrame);
+
+            // Act
+            com.Parse();
+
+            // Assert
+            Assert.IsEmpty(com.Transmit);
+            Assert.HasCount(1, received);
+        }
+
+        private sealed class TeachInCommunicator(Action<Packet> callback) : Communicator(callback, teachIn: true);
+
+        private sealed class SilentCommunicator() : Communicator(teachIn: false);
     }
 }

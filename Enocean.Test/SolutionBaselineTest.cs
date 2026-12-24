@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace Enocean.Test
@@ -46,6 +47,56 @@ namespace Enocean.Test
             Assert.AreEqual(4, projects.Count, output);
             // Only projects with a vulnerable package carry a "frameworks" property.
             Assert.IsFalse(projects.Any(p => p.TryGetProperty("frameworks", out _)), output);
+        }
+
+        [TestMethod, TestCategory("AC24"), TestCategory("UC11-nominal")]
+        public void UC11_ProjectPaths_MatchTheCaseOnDisk()
+        {
+            var root = SolutionDirectory();
+            var solutionPaths = Regex.Matches(File.ReadAllText(Path.Combine(root, SolutionFile)), @"""([^""]+\.csproj)""")
+                .Select(match => (From: root, To: match.Groups[1].Value))
+                .ToList();
+            string[] projects =
+            [
+                "Enocean.Core/Enocean.Core.csproj",
+                "Enocean.Console/Enocean.Console.csproj",
+                "Enocean.Test/Enocean.Test.csproj",
+                "tests/Enocean.Benchmarks/Enocean.Benchmarks.csproj"
+            ];
+            var references = projects
+                .Select(project => Path.Combine(root, project))
+                .SelectMany(project => XDocument.Load(project).Descendants()
+                    .Where(e => e.Name.LocalName == "ProjectReference")
+                    .Select(e => (From: Path.GetDirectoryName(project)!, To: e.Attribute("Include")!.Value)))
+                .ToList();
+
+            Assert.IsNotEmpty(solutionPaths);
+            Assert.IsNotEmpty(references);
+            var wrong = solutionPaths.Concat(references)
+                .Where(path => !ExistsWithThisCase(path.From, path.To))
+                .Select(path => path.To)
+                .ToList();
+            Assert.IsEmpty(wrong, "Paths not matching the case on disk: " + string.Join(", ", wrong));
+        }
+
+        // Windows ignores case: each segment is compared with the names listed by the file system.
+        private static bool ExistsWithThisCase(string directory, string relativePath)
+        {
+            var current = directory;
+            foreach (var segment in relativePath.Split('\\', '/'))
+            {
+                var next = segment == ".."
+                    ? Path.GetDirectoryName(current)
+                    : Directory.EnumerateFileSystemEntries(current)
+                        .FirstOrDefault(entry => string.Equals(Path.GetFileName(entry), segment, StringComparison.Ordinal));
+                if (next is null)
+                {
+                    return false;
+                }
+                current = next;
+            }
+
+            return true;
         }
 
         private static (int ExitCode, string Output, string Error) RunDotnet(params string[] arguments)

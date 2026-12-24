@@ -89,7 +89,7 @@ namespace Enocean.Test
         }
 
         [TestMethod, Timeout(10000)]
-        public void BaseId()
+        public async Task BaseId()
         {
             var com = new CommunicatorForTest();
             Assert.IsTrue(com.BaseId == null);
@@ -106,12 +106,11 @@ namespace Enocean.Test
             com.Buffer.AddRange(other_data);
             com.Parse();
             var baseID = new List<byte> { 0xFF, 0x87, 0xCA, 0x00 };
-            // The request of the first read is still waiting: the module answers the next one.
-            com.Transmit.Clear();
-            var answering = SimulatedModule.AnswerNextRequest(com, [.. baseID]);
-            Assert.IsNotNull(com.BaseId);
-            answering.GetAwaiter().GetResult();
-            Assert.IsTrue(com.BaseId.SequenceEqual(baseID));
+            var request = com.RequestBaseIdAsync();
+            com.GetFromSendQueue();
+            SimulatedModule.Answer(com, [.. baseID]);
+            Assert.IsNotNull(await request.WaitAsync(TimeSpan.FromSeconds(1)));
+            Assert.IsTrue(com.BaseId!.SequenceEqual(baseID));
 
             Assert.IsTrue(com.Receive.Count() == 2);
         }

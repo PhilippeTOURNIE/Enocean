@@ -1,6 +1,7 @@
 ﻿using Enocean.Core.Constants;
 using Enocean.Core.EEps;
 using Enocean.Core.Packets;
+using System.Diagnostics;
 
 namespace Enocean.Test
 {
@@ -126,6 +127,97 @@ namespace Enocean.Test
 
             // Assert
             Assert.IsTrue(com.StopFlag);
+        }
+
+        [TestMethod, TestCategory("AC13"), TestCategory("UC8-nominal")]
+        public async Task AC13_Run_EmptySendQueueForFiveSeconds_UsesLessThan250MillisecondsOfProcessorTime()
+        {
+            // Arrange
+            var com = new SimulatedSerialCommunicator();
+            com.Send(ReadBaseIdRequest());
+            var run = Start(com);
+            await com.FirstWrite.WaitAsync(SafetyDeadline);
+
+            // Act: real time, the processor use of the loop being what is measured.
+            var before = com.LoopProcessorTime();
+            await Task.Delay(TimeSpan.FromSeconds(5));
+            var used = com.LoopProcessorTime() - before;
+            com.Stop();
+            await run.WaitAsync(SafetyDeadline);
+
+            // Assert
+            Assert.IsLessThan(TimeSpan.FromMilliseconds(250), used);
+        }
+
+        [TestMethod, TestCategory("AC14"), TestCategory("UC8-nominal")]
+        [DataRow(true, DisplayName = "Send")]
+        [DataRow(false, DisplayName = "Transmit.Enqueue")]
+        public async Task AC14_Run_PacketDepositedAfterOneSecondAtRest_IsWrittenWithin100Milliseconds(bool throughSend)
+        {
+            // Arrange
+            var com = new SimulatedSerialCommunicator();
+            var packet = ReadBaseIdRequest();
+            var run = Start(com);
+            await Task.Delay(TimeSpan.FromSeconds(1));
+
+            // Act
+            var deposited = Stopwatch.GetTimestamp();
+            if (throughSend)
+            {
+                com.Send(packet);
+            }
+            else
+            {
+                com.Transmit.Enqueue(packet);
+            }
+
+            await com.FirstWrite.WaitAsync(SafetyDeadline);
+            com.Stop();
+            await run.WaitAsync(SafetyDeadline);
+
+            // Assert
+            Assert.IsLessThan(TimeSpan.FromMilliseconds(100), Stopwatch.GetElapsedTime(deposited, com.FirstWriteTimestamp));
+        }
+
+        // AC14 rests 1 s, a delay a slower idle wait may happen to end with; here the packet is deposited just
+        // after the loop went back to rest, so the whole wait is measured.
+        [TestMethod, Timeout(5000), TestCategory("UC8-nominal")]
+        public async Task UC8_Run_PacketEnqueuedAsTheLoopGoesBackToRest_IsWrittenWithin100Milliseconds()
+        {
+            // Arrange
+            var com = new SimulatedSerialCommunicator();
+            com.Send(ReadBaseIdRequest());
+            var run = Start(com);
+            await com.FirstWrite.WaitAsync(SafetyDeadline);
+            // Lets the loop find its queue empty; were it still busy, the packet would only leave sooner.
+            await Task.Delay(TimeSpan.FromMilliseconds(10));
+
+            // Act
+            var deposited = Stopwatch.GetTimestamp();
+            com.Transmit.Enqueue(ReadBaseIdRequest());
+            var written = SpinWait.SpinUntil(() => com.Written.Count == 2, SafetyDeadline);
+            var delay = Stopwatch.GetElapsedTime(deposited);
+            com.Stop();
+            await run.WaitAsync(SafetyDeadline);
+
+            // Assert
+            Assert.IsTrue(written);
+            Assert.IsLessThan(TimeSpan.FromMilliseconds(100), delay);
+        }
+
+        [TestMethod, TestCategory("UC8-nominal")]
+        public async Task UC8_Stop_AtRest_RunEndsWithinOneSecond()
+        {
+            // Arrange
+            var com = new SimulatedSerialCommunicator();
+            var run = Start(com);
+            await Task.Delay(TimeSpan.FromSeconds(1));
+
+            // Act
+            com.Stop();
+
+            // Assert
+            await run.WaitAsync(StopDeadline);
         }
 
         private static Packet ReadBaseIdRequest() => new(PACKET.COMMON_COMMAND, [0x08]);

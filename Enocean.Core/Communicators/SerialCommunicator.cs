@@ -15,15 +15,14 @@ namespace Enocean.Core.Communicators
         internal static readonly TimeSpan InterByteTimeout = TimeSpan.FromMilliseconds(100);
 
         /// <summary>
-        /// Clock measuring the silences of the link, replaced in tests.
-        /// </summary>
-        internal TimeProvider TimeProvider { get; init; } = TimeProvider.System;
-
-        /// <summary>
         /// When the last parsing ended, leaving at most one incomplete frame in the buffer.
         /// </summary>
         private long? _incompleteSince;
 
+        /// <summary>
+        /// Communicator on a serial port. With a callback, <see cref="Communicator.TeachIn"/> is false until set
+        /// to true.
+        /// </summary>
         public SerialCommunicator(string port = "/dev/ttyAMA0", Action<Packet>? callback = null, ILogger? logger = null) : base(callback)
         {
             // Initialize serial port
@@ -87,6 +86,7 @@ namespace Enocean.Core.Communicators
             {
                 logger?.LogWarning("Incomplete frame discarded: {ByteCount} bytes, then {Silence} ms of silence", _Buffer.Count, (long)silence.TotalMilliseconds);
                 _Buffer.Clear();
+                _resynchronizing = true;
             }
         }
 
@@ -131,20 +131,24 @@ namespace Enocean.Core.Communicators
             {
                 // If there's messages in transmit queue
                 // send them
-                var packet = GetFromSendQueue();
-                if (packet is not null)
+                var packet = TakeFromSendQueue();
+                if (packet is null)
                 {
-                    try
-                    {
-                        var msg = packet.Build().ToArray();
-                        logger?.LogInformation($"send -> {Utils.ToHexString(msg.ToList())}");
-                        WriteFrame(msg);
-                    }
-                    catch (Exception e)
-                    {
-                        logger?.LogError($"Message send error {e.Message}");
-                        Stop();
-                    }
+                    WaitForPacket();
+                    continue;
+                }
+
+                try
+                {
+                    var msg = packet.Build().ToArray();
+                    logger?.LogInformation($"send -> {Utils.ToHexString(msg.ToList())}");
+                    WriteFrame(msg);
+                    ConfirmWritten(packet);
+                }
+                catch (Exception e)
+                {
+                    logger?.LogError($"Message send error {e.Message}");
+                    Stop();
                 }
             }
 
