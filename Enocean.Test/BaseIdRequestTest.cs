@@ -353,6 +353,41 @@ namespace Enocean.Test
             }
         }
 
+        [TestMethod, Timeout(5000), TestCategory("UC9-nominal")]
+        public async Task UC9_RequestBaseIdAsync_BaseIdSetWhilePending_KeepsItOverTheModuleResponse()
+        {
+            // Arrange
+            byte[] manualId = [0xFF, 0x80, 0x00, 0x01];
+            var com = new CommunicatorForTest { TimeProvider = new FakeTimeProvider() };
+            var request = com.RequestBaseIdAsync();
+
+            // Act
+            com.BaseId = [.. manualId];
+            SimulatedModule.Answer(com, ModuleBaseId);
+            var baseId = await request.WaitAsync(TimeSpan.FromSeconds(1));
+
+            // Assert
+            CollectionAssert.AreEqual(manualId, baseId);
+            CollectionAssert.AreEqual(manualId, com.BaseId);
+            // The response is still delivered.
+            Assert.HasCount(1, com.Receive);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("UC9-nominal")]
+        public async Task UC9_RequestBaseIdAsync_BaseIdSetWhilePendingAndSilentModule_EndsAtOnceWithIt()
+        {
+            // Arrange
+            byte[] manualId = [0xFF, 0x80, 0x00, 0x01];
+            var com = new CommunicatorForTest { TimeProvider = new FakeTimeProvider() };
+            var request = com.RequestBaseIdAsync();
+
+            // Act: the clock never advances, so only the value set by hand can end the request.
+            com.BaseId = [.. manualId];
+
+            // Assert
+            CollectionAssert.AreEqual(manualId, await request.WaitAsync(TimeSpan.FromSeconds(1)));
+        }
+
         private static async Task AssertIgnoredResponse(byte returnCode, byte[] data)
         {
             // Arrange

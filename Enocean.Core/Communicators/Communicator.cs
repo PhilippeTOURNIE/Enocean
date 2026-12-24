@@ -213,8 +213,8 @@ namespace Enocean.Core.Communicators
         }
 
         /// <summary>
-        /// Ends the pending request, if any, with this Base ID or without one. Response, delay and stop may race:
-        /// only the first one finds the request. <paramref name="expected"/> keeps a late timer off a newer request.
+        /// Ends the pending request, if any, with this Base ID or without one. Response, delay, stop and a value set
+        /// by hand may race: only the first one finds the request. <paramref name="expected"/> keeps a late timer off a newer request.
         /// </summary>
         private void EndBaseIdRequest(List<byte>? baseId, object? expected = null)
         {
@@ -226,10 +226,7 @@ namespace Enocean.Core.Communicators
                     return;
                 }
 
-                request = _baseIdRequest;
-                _baseIdRequest = null;
-                _baseIdTimer?.Dispose();
-                _baseIdTimer = null;
+                request = DetachBaseIdRequest()!;
                 if (baseId != null)
                 {
                     _BaseId = baseId;
@@ -240,12 +237,25 @@ namespace Enocean.Core.Communicators
         }
 
         /// <summary>
+        /// Removes the pending request and its timer; to call under <see cref="_baseIdLock"/>. The caller gives the
+        /// result once the lock is released.
+        /// </summary>
+        private TaskCompletionSource<List<byte>?>? DetachBaseIdRequest()
+        {
+            var request = _baseIdRequest;
+            _baseIdRequest = null;
+            _baseIdTimer?.Dispose();
+            _baseIdTimer = null;
+            return request;
+        }
+
+        /// <summary>
         /// Gives the Base ID of the module without blocking, asking the module for it if it is not known yet.
         /// The request is sent by the processing loop and its response also reaches the callback or
         /// <see cref="Receive"/>. Calls made while a request is pending share it. Do not wait for the result
         /// inside the callback: it runs while receiving.
         /// </summary>
-        /// <returns>The 4 bytes of the Base ID; null without a valid response within 10 s of the request, or on stop.</returns>
+        /// <returns>The 4 bytes of the Base ID, or the value set in <see cref="BaseId"/> meanwhile; null without a valid response within 10 s of the request, or on stop.</returns>
         public Task<List<byte>?> RequestBaseIdAsync()
         {
             TaskCompletionSource<List<byte>?> request;
@@ -280,12 +290,27 @@ namespace Enocean.Core.Communicators
 
         /// <summary>
         /// Base ID of the module, null while unknown. Reading it sends nothing: see <see cref="RequestBaseIdAsync"/>.
+        /// A value set by hand wins over the module: a pending request ends with it, and the response received
+        /// afterwards does not replace it.
         /// </summary>
         public List<byte>? BaseId
         {
             get => _BaseId;
             // Sets the Base ID manually, only for testing purposes.
-            set => _BaseId = value;
+            set
+            {
+                TaskCompletionSource<List<byte>?>? request = null;
+                lock (_baseIdLock)
+                {
+                    _BaseId = value;
+                    if (value != null)
+                    {
+                        request = DetachBaseIdRequest();
+                    }
+                }
+
+                request?.SetResult(value);
+            }
         }
 
     }
