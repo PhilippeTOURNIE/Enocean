@@ -72,10 +72,10 @@ namespace Enocean.Test
             communicator.Buffer.AddRange(TemperatureFrame);
             communicator.Parse();
             var baseId = communicator.RequestBaseIdAsync();
+            // Taken before the module answers, and removed before counting responses.
+            var request = communicator.GetFromSendQueue();
             SimulatedModule.Answer(communicator, [0xFF, 0x87, 0xCA, 0x00]);
             CollectionAssert.AreEqual(new List<byte> { 0xFF, 0x87, 0xCA, 0x00 }, await baseId.WaitAsync(TimeSpan.FromSeconds(1)));
-            // Reading the Base ID queued the CO_RD_IDBASE request: remove it before counting responses.
-            var request = communicator.GetFromSendQueue();
             Assert.AreEqual(PACKET.COMMON_COMMAND, request?.PacketType);
             Assert.AreEqual(0, communicator.Transmit.Count);
             communicator.Buffer.AddRange(new byte[]

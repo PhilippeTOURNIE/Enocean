@@ -107,6 +107,7 @@ namespace Enocean.Test
             com.Parse();
             var baseID = new List<byte> { 0xFF, 0x87, 0xCA, 0x00 };
             var request = com.RequestBaseIdAsync();
+            com.GetFromSendQueue();
             SimulatedModule.Answer(com, [.. baseID]);
             Assert.IsNotNull(await request.WaitAsync(TimeSpan.FromSeconds(1)));
             Assert.IsTrue(com.BaseId!.SequenceEqual(baseID));

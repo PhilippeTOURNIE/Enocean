@@ -44,6 +44,11 @@ namespace Enocean.Test
 
         public bool FailOnRead { get; init; }
 
+        /// <summary>
+        /// Runs while a frame is being written, before the write returns.
+        /// </summary>
+        public Action? DuringWrite { get; init; }
+
         public void SimulateData(byte[] data)
         {
             _incoming = data;
@@ -61,6 +66,7 @@ namespace Enocean.Test
             Interlocked.CompareExchange(ref _loopThreadId, CurrentSystemThreadId(), 0);
             Written.Enqueue(frame);
             _firstWrite.TrySetResult();
+            DuringWrite?.Invoke();
         }
 
         protected override byte[] ReadAvailable()

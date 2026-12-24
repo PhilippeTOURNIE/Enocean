@@ -40,6 +40,22 @@ namespace Enocean.Core.Communicators
         /// Ends the pending request after <see cref="BaseIdTimeout"/>; guarded by <see cref="_baseIdLock"/>.
         /// </summary>
         private ITimer? _baseIdTimer;
+        /// <summary>
+        /// Command of the pending request and how far it went to the link; guarded by <see cref="_baseIdLock"/>.
+        /// </summary>
+        private Packet? _baseIdCommand;
+        private CommandProgress _baseIdProgress;
+        /// <summary>
+        /// Base ID read while the command was being written; guarded by <see cref="_baseIdLock"/>.
+        /// </summary>
+        private List<byte>? _baseIdReadDuringWrite;
+        /// <summary>
+        /// True from the loss of the frame boundaries to the next valid frame; used by the receiving thread only.
+        /// </summary>
+        private protected bool _resynchronizing;
+
+        private enum CommandProgress { Queued, BeingWritten, Written }
+
         protected List<byte> _Buffer;
         protected readonly ConcurrentQueue<Packet> _Transmit;
         protected readonly ConcurrentQueue<Packet> _Receive;
@@ -86,7 +102,25 @@ namespace Enocean.Core.Communicators
             _TeachIn = teachIn ?? callback is null;
         }
 
+        /// <summary>
+        /// Takes the next packet to send, null when there is none. The caller writes it: a pending Base ID request
+        /// considers its command as written from now on.
+        /// </summary>
         public Packet? GetFromSendQueue()
+        {
+            var packet = TakeFromSendQueue();
+            if (packet != null)
+            {
+                ConfirmWritten(packet);
+            }
+
+            return packet;
+        }
+
+        /// <summary>
+        /// <see cref="GetFromSendQueue"/> for a caller which calls <see cref="ConfirmWritten"/> after the write.
+        /// </summary>
+        private protected Packet? TakeFromSendQueue()
         {
             // Get message from send queue, if one exists
             if (!_Transmit.TryDequeue(out var packet))
@@ -96,7 +130,40 @@ namespace Enocean.Core.Communicators
 
             logger?.LogInformation("Sending packet");
             logger?.LogDebug(packet.ToString());
+            lock (_baseIdLock)
+            {
+                if (packet == _baseIdCommand)
+                {
+                    _baseIdProgress = CommandProgress.BeingWritten;
+                }
+            }
+
             return packet;
+        }
+
+        /// <summary>
+        /// Records that a taken packet is on the link: from now on a response can end the Base ID request it asks.
+        /// </summary>
+        private protected void ConfirmWritten(Packet packet)
+        {
+            TaskCompletionSource<List<byte>?>? request;
+            List<byte>? baseId;
+            lock (_baseIdLock)
+            {
+                if (packet != _baseIdCommand)
+                {
+                    return;
+                }
+
+                _baseIdProgress = CommandProgress.Written;
+                request = _baseIdRequest;
+                baseId = _baseIdReadDuringWrite;
+            }
+
+            if (baseId != null)
+            {
+                EndBaseIdRequest(baseId, request);
+            }
         }
 
         /// <summary>
@@ -158,6 +225,12 @@ namespace Enocean.Core.Communicators
             // Loop while we get new messages
             while (true)
             {
+                // Bytes before the sync byte are about to be skipped.
+                if (_Buffer.Count > 0 && _Buffer[0] != 0x55)
+                {
+                    _resynchronizing = true;
+                }
+
                 var (status, buffer, packet) = Packet.ParseMsg(_Buffer);
                 // Keep only the remainder whatever the status, as the Python reference does: a rejected frame
                 // or a throwing callback must not make the same bytes be parsed again.
@@ -168,19 +241,30 @@ namespace Enocean.Core.Communicators
                     return status;
                 }
 
+                if (status == PARSE_RESULT.CRC_MISMATCH)
+                {
+                    _resynchronizing = true;
+                }
+
                 // If message is OK, add it to receive queue or send to the callback method
                 if (status == PARSE_RESULT.OK && packet != null)
                 {
-                    Deliver(packet);
+                    var resynchronized = _resynchronizing;
+                    // Before the delivery: the callback may throw.
+                    _resynchronizing = false;
+                    Deliver(packet, resynchronized);
                 }
             }
         }
 
-        private void Deliver(Packet packet)
+        private void Deliver(Packet packet, bool resynchronized)
         {
             packet.Received = DateTime.Now;
             // Before the callback, which may be slow or throw.
-            CompleteBaseIdRequest(packet);
+            if (!resynchronized)
+            {
+                CompleteBaseIdRequest(packet);
+            }
 
             if (packet is UTETeachInPacket teachInPacket && _TeachIn && _BaseId != null)
             {
@@ -206,10 +290,28 @@ namespace Enocean.Core.Communicators
         /// </summary>
         private void CompleteBaseIdRequest(Packet packet)
         {
-            if (packet is ResponsePacket { Response: (int)RETURN_CODE.OK, ResponseData.Count: 4 } response)
+            if (packet is not ResponsePacket { Response: (int)RETURN_CODE.OK, ResponseData.Count: 4 } response)
             {
-                EndBaseIdRequest(response.ResponseData);
+                return;
             }
+
+            TaskCompletionSource<List<byte>?>? request;
+            lock (_baseIdLock)
+            {
+                if (_baseIdProgress == CommandProgress.BeingWritten)
+                {
+                    _baseIdReadDuringWrite ??= response.ResponseData;
+                }
+
+                if (_baseIdProgress != CommandProgress.Written)
+                {
+                    return;
+                }
+
+                request = _baseIdRequest;
+            }
+
+            EndBaseIdRequest(response.ResponseData, request);
         }
 
         /// <summary>
@@ -246,19 +348,24 @@ namespace Enocean.Core.Communicators
             _baseIdRequest = null;
             _baseIdTimer?.Dispose();
             _baseIdTimer = null;
+            _baseIdCommand = null;
+            _baseIdProgress = CommandProgress.Queued;
+            _baseIdReadDuringWrite = null;
             return request;
         }
 
         /// <summary>
         /// Gives the Base ID of the module without blocking, asking the module for it if it is not known yet.
         /// The request is sent by the processing loop and its response also reaches the callback or
-        /// <see cref="Receive"/>. Calls made while a request is pending share it. Do not wait for the result
+        /// <see cref="Receive"/>. Only a response read once the command is written ends the request, and not the
+        /// first frame read after a resynchronization (bytes skipped, wrong checksum, frame cut by a silence). Calls made while a request is pending share it. Do not wait for the result
         /// inside the callback: it runs while receiving.
         /// </summary>
         /// <returns>The 4 bytes of the Base ID, or the value set in <see cref="BaseId"/> meanwhile; null without a valid response within 10 s of the request, or on stop.</returns>
         public Task<List<byte>?> RequestBaseIdAsync()
         {
             TaskCompletionSource<List<byte>?> request;
+            Packet command;
             lock (_baseIdLock)
             {
                 if (_BaseId != null)
@@ -275,10 +382,11 @@ namespace Enocean.Core.Communicators
                 request = _baseIdRequest = new(TaskCreationOptions.RunContinuationsAsynchronously);
                 _baseIdTimer = TimeProvider.CreateTimer(
                     pending => EndBaseIdRequest(null, pending), request, BaseIdTimeout, Timeout.InfiniteTimeSpan);
+                // COMMON_COMMAND 0x08: CO_RD_IDBASE.
+                command = _baseIdCommand = new Packet(PACKET.COMMON_COMMAND, [0x08]);
             }
 
-            // COMMON_COMMAND 0x08: CO_RD_IDBASE.
-            Send(new Packet(PACKET.COMMON_COMMAND, [0x08]));
+            Send(command);
             // Read after the request is registered: either Stop() sees the request or this sees the stop.
             if (StopFlag)
             {

@@ -10,6 +10,7 @@ Convert to c#  https://github.com/kipe/enocean
 
 ## Base ID et apprentissage
 - `await communicator.RequestBaseIdAsync()` rend les 4 octets du Base ID, en interrogeant le module s'il n'est pas encore connu ; la commande est envoyée par `Run()`. Sans réponse valide en 10 s, ou à l'arrêt, le résultat est `null`, sans exception.
+- La demande n'aboutit qu'avec une réponse lue une fois sa commande écrite sur la liaison, et pas avec la première trame lue après une resynchronisation (octets ignorés, somme de contrôle fausse, trame coupée par un silence) ; le paquet est tout de même remis. Sans `Run()`, la commande compte comme écrite dès qu'elle est retirée par `GetFromSendQueue()`.
 - Lire `communicator.BaseId` n'envoie aucune demande : la valeur est `null` tant que le Base ID est inconnu.
 - Une valeur fixée à la main dans `BaseId` l'emporte sur celle du module : la demande en cours se termine avec elle et la réponse reçue ensuite ne la remplace pas.
 - Ne pas attendre le résultat de `RequestBaseIdAsync()` dans le callback : celui-ci s'exécute pendant la réception.

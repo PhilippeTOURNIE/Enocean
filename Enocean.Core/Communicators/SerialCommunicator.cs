@@ -82,6 +82,7 @@ namespace Enocean.Core.Communicators
             {
                 logger?.LogWarning("Incomplete frame discarded: {ByteCount} bytes, then {Silence} ms of silence", _Buffer.Count, (long)silence.TotalMilliseconds);
                 _Buffer.Clear();
+                _resynchronizing = true;
             }
         }
 
@@ -126,7 +127,7 @@ namespace Enocean.Core.Communicators
             {
                 // If there's messages in transmit queue
                 // send them
-                var packet = GetFromSendQueue();
+                var packet = TakeFromSendQueue();
                 if (packet is null)
                 {
                     WaitForPacket();
@@ -138,6 +139,7 @@ namespace Enocean.Core.Communicators
                     var msg = packet.Build().ToArray();
                     logger?.LogInformation($"send -> {Utils.ToHexString(msg.ToList())}");
                     WriteFrame(msg);
+                    ConfirmWritten(packet);
                 }
                 catch (Exception e)
                 {

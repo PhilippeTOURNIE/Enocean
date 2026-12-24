@@ -27,6 +27,7 @@ namespace Enocean.Test
 
             // Act
             var request = com.RequestBaseIdAsync();
+            com.GetFromSendQueue();
             SimulatedModule.Answer(com, answeredId);
             var baseId = await request.WaitAsync(TimeSpan.FromSeconds(1));
 
@@ -90,6 +91,7 @@ namespace Enocean.Test
             // Arrange
             var com = new CommunicatorForTest();
             var first = com.RequestBaseIdAsync();
+            com.GetFromSendQueue();
             SimulatedModule.Answer(com, ModuleBaseId);
             await first.WaitAsync(TimeSpan.FromSeconds(1));
             com.Transmit.Clear();
@@ -115,6 +117,7 @@ namespace Enocean.Test
 
             // Act
             var request = com.RequestBaseIdAsync();
+            com.GetFromSendQueue();
             com.Buffer.AddRange(RadioFrame(0x0C));
             SimulatedModule.Answer(com, ModuleBaseId);
             var baseId = await request.WaitAsync(TimeSpan.FromSeconds(1));
@@ -143,6 +146,7 @@ namespace Enocean.Test
             var calls = new[] { Task.Factory.StartNew(Ask, TaskCreationOptions.LongRunning), Task.Factory.StartNew(Ask, TaskCreationOptions.LongRunning) };
             var requests = await Task.WhenAll(calls);
             var sent = com.Transmit.Count;
+            com.GetFromSendQueue();
             SimulatedModule.Answer(com, ModuleBaseId);
             var results = await Task.WhenAll(requests).WaitAsync(TimeSpan.FromSeconds(1));
 
@@ -179,6 +183,7 @@ namespace Enocean.Test
             using var release = new ManualResetEventSlim();
             var continuation = com.RequestBaseIdAsync().ContinueWith(
                 _ => release.Wait(), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            com.GetFromSendQueue();
 
             // Act
             var reception = Task.Run(() => SimulatedModule.Answer(com, ModuleBaseId));
@@ -207,6 +212,7 @@ namespace Enocean.Test
 
             // Act
             com.Parse();
+            com.GetFromSendQueue();
             SimulatedModule.Answer(com, ModuleBaseId);
 
             // Assert
@@ -221,6 +227,7 @@ namespace Enocean.Test
             // Arrange
             var com = new CommunicatorForTest(_ => throw new InvalidOperationException("callback failure"));
             var request = com.RequestBaseIdAsync();
+            com.GetFromSendQueue();
 
             // Act
             Assert.ThrowsExactly<InvalidOperationException>(() => SimulatedModule.Answer(com, ModuleBaseId));
@@ -362,6 +369,7 @@ namespace Enocean.Test
             var request = com.RequestBaseIdAsync();
 
             // Act
+            com.GetFromSendQueue();
             com.BaseId = [.. manualId];
             SimulatedModule.Answer(com, ModuleBaseId);
             var baseId = await request.WaitAsync(TimeSpan.FromSeconds(1));
@@ -388,12 +396,117 @@ namespace Enocean.Test
             CollectionAssert.AreEqual(manualId, await request.WaitAsync(TimeSpan.FromSeconds(1)));
         }
 
+        [TestMethod, Timeout(5000), TestCategory("UC9-E2")]
+        public async Task UC9_RequestBaseIdAsync_ResponseBeforeTheCommandIsWritten_StaysPending()
+        {
+            // Arrange
+            byte[] earlyId = [0xFF, 0x80, 0x00, 0x01];
+            var com = new CommunicatorForTest { TimeProvider = new FakeTimeProvider() };
+            var request = com.RequestBaseIdAsync();
+
+            // Act
+            SimulatedModule.Answer(com, earlyId);
+            var pendingAfterEarlyResponse = !request.IsCompleted;
+            com.GetFromSendQueue();
+            SimulatedModule.Answer(com, ModuleBaseId);
+
+            // Assert
+            Assert.IsTrue(pendingAfterEarlyResponse);
+            CollectionAssert.AreEqual(ModuleBaseId, await request.WaitAsync(TimeSpan.FromSeconds(1)));
+            // The early response is still delivered.
+            Assert.HasCount(2, com.Receive);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("UC9-nominal")]
+        public async Task UC9_RequestBaseIdAsync_ResponseReadDuringTheWrite_EndsOnceTheCommandIsWritten()
+        {
+            // Arrange
+            Task<List<byte>?>? request = null;
+            var endedDuringTheWrite = true;
+            SimulatedSerialCommunicator com = null!;
+            com = new SimulatedSerialCommunicator
+            {
+                TimeProvider = new FakeTimeProvider(),
+                DuringWrite = () =>
+                {
+                    com.SimulateData(SimulatedModule.BaseIdResponse(ModuleBaseId));
+                    endedDuringTheWrite = request!.IsCompleted;
+                },
+            };
+            request = com.RequestBaseIdAsync();
+
+            // Act
+            var loop = Task.Run(com.Run);
+            try
+            {
+                var baseId = await request.WaitAsync(TimeSpan.FromSeconds(2));
+
+                // Assert
+                Assert.IsFalse(endedDuringTheWrite);
+                CollectionAssert.AreEqual(ModuleBaseId, baseId);
+            }
+            finally
+            {
+                com.Stop();
+                await loop;
+            }
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("UC9-E2")]
+        [DataRow(new byte[] { 0x00, 0x12 }, DisplayName = "bytes before the sync byte")]
+        [DataRow(new byte[] { 0x55, 0x00, 0x01, 0x00, 0x02, 0x00 }, DisplayName = "wrong header checksum")]
+        [DataRow(new byte[] { 0x55, 0x00, 0x01, 0x00, 0x02, 0x65, 0x00, 0xFF }, DisplayName = "wrong data checksum")]
+        public async Task UC9_RequestBaseIdAsync_ResponseReadAfterAResynchronization_StaysPending(byte[] unreadable)
+        {
+            // Arrange
+            byte[] otherId = [0xFF, 0x80, 0x00, 0x01];
+            var com = new CommunicatorForTest { TimeProvider = new FakeTimeProvider() };
+            var request = com.RequestBaseIdAsync();
+            com.GetFromSendQueue();
+            com.Buffer.AddRange(unreadable);
+            com.Parse();
+
+            // Act
+            SimulatedModule.Answer(com, otherId);
+            var pendingAfterResynchronization = !request.IsCompleted;
+            SimulatedModule.Answer(com, ModuleBaseId);
+
+            // Assert
+            Assert.IsTrue(pendingAfterResynchronization);
+            CollectionAssert.AreEqual(ModuleBaseId, await request.WaitAsync(TimeSpan.FromSeconds(1)));
+            Assert.HasCount(2, com.Receive);
+        }
+
+        [TestMethod, Timeout(5000), TestCategory("UC9-E2")]
+        public async Task UC9_RequestBaseIdAsync_ResponseReadAfterAFrameCutBySilence_StaysPending()
+        {
+            // Arrange
+            byte[] otherId = [0xFF, 0x80, 0x00, 0x01];
+            var clock = new FakeTimeProvider();
+            var com = new SimulatedSerialCommunicator { TimeProvider = clock };
+            var request = com.RequestBaseIdAsync();
+            com.GetFromSendQueue();
+            com.SimulateData(RadioFrame(0x0A)[..8]);
+            clock.Advance(TimeSpan.FromMilliseconds(101));
+
+            // Act
+            com.SimulateData(SimulatedModule.BaseIdResponse(otherId));
+            var pendingAfterTheSilence = !request.IsCompleted;
+            com.SimulateData(SimulatedModule.BaseIdResponse(ModuleBaseId));
+
+            // Assert
+            Assert.IsTrue(pendingAfterTheSilence);
+            CollectionAssert.AreEqual(ModuleBaseId, await request.WaitAsync(TimeSpan.FromSeconds(1)));
+            Assert.HasCount(2, com.Receive);
+        }
+
         private static async Task AssertIgnoredResponse(byte returnCode, byte[] data)
         {
             // Arrange
             var clock = new FakeTimeProvider();
             var com = new CommunicatorForTest { TimeProvider = clock };
             var request = com.RequestBaseIdAsync();
+            com.GetFromSendQueue();
 
             // Act
             com.Buffer.AddRange(Esp3.Frame(PACKET.RESPONSE, [returnCode, .. data]));
