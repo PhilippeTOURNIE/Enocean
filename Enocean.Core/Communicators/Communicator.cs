@@ -202,6 +202,7 @@ namespace Enocean.Core.Communicators
         }
         /// <summary>
         /// Requests a stop, from any thread. Only the first request raises <see cref="StopFlagEvent"/>.
+        /// A pending Base ID request ends without a Base ID.
         /// </summary>
         public void Stop()
         {
@@ -357,9 +358,10 @@ namespace Enocean.Core.Communicators
         /// <summary>
         /// Gives the Base ID of the module without blocking, asking the module for it if it is not known yet.
         /// The request is sent by the processing loop and its response also reaches the callback or
-        /// <see cref="Receive"/>. Only a response read once the command is written ends the request, and not the
-        /// first frame read after a resynchronization (bytes skipped, wrong checksum, frame cut by a silence). Calls made while a request is pending share it. Do not wait for the result
-        /// inside the callback: it runs while receiving.
+        /// <see cref="Receive"/>. A response ends the request only once the command is written (one read during the
+        /// write is kept until then), and not if it is the first frame read after a resynchronization (bytes skipped,
+        /// wrong checksum, frame cut by a silence): after a null result, call again. Calls made while a request is
+        /// pending share it. Do not wait for the result inside the callback: it runs while receiving.
         /// </summary>
         /// <returns>The 4 bytes of the Base ID, or the value set in <see cref="BaseId"/> meanwhile; null without a valid response within 10 s of the request, or on stop.</returns>
         public Task<List<byte>?> RequestBaseIdAsync()

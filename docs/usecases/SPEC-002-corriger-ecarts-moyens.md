@@ -73,6 +73,8 @@ flowchart LR
 - UC9-E2 (à l'étape 3, AC19) : le module n'envoie qu'une réponse non valide (en erreur) ; même issue que UC9-E1.
 - UC9-E3 (à l'étape 3, AC20) : arrêt demandé, demande en cours depuis 200 ms ; elle se termine sans Base ID en moins de 200 ms.
 - UC9-E4 (à l'étape 2, —) : aucune boucle de traitement active ; la demande reste en file d'envoi et se termine sans Base ID.
+- UC9-A6 (à l'étape 3, —) : Base ID fixé à la main pendant la demande ; elle se termine avec cette valeur, que la réponse du module ne remplace pas.
+- UC9-E5 (à l'étape 3, —) : la réponse est la première trame lue après une resynchronisation ; elle est remise sans terminer la demande, qui peut se terminer sans Base ID à 10 s ; le propriétaire la renouvelle.
 
 ```mermaid
 flowchart TD
@@ -123,6 +125,8 @@ flowchart TD
 | UC9-E2 | AC19 | API | UC9-E2 : réponse en erreur, aucun Base ID après 10 s |
 | UC9-E3 | AC20 | API | UC9-E3 : l'arrêt termine la demande sans Base ID |
 | UC9-E4 | — | API | UC9-E4 : sans boucle active, la demande se termine sans Base ID |
+| UC9-A6 | — | API | UC9-A6 : la valeur fixée à la main termine la demande et reste |
+| UC9-E5 | — | API | UC9-E5 : la première réponse après resynchronisation ne termine pas la demande |
 | UC10-nominal | AC26 | API | UC10-nominal : apprentissage activé, une réponse UTE est mise en file |
 | UC10-E1 | AC25 | API | UC10-E1 : apprentissage non activé, aucune réponse UTE |
 | UC10-E2 | — | API | UC10-E2 : Base ID inconnu, aucune réponse UTE |

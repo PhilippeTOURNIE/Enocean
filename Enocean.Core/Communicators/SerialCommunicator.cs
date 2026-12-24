@@ -19,6 +19,10 @@ namespace Enocean.Core.Communicators
         /// </summary>
         private long? _incompleteSince;
 
+        /// <summary>
+        /// Communicator on a serial port. With a callback, <see cref="Communicator.TeachIn"/> is false until set
+        /// to true.
+        /// </summary>
         public SerialCommunicator(string port = "/dev/ttyAMA0", Action<Packet>? callback = null, ILogger? logger = null) : base(callback)
         {
             // Initialize serial port
